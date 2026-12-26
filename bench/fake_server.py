@@ -43,7 +43,8 @@ def run(argv: list[str]) -> int:
         world.hook = record
         return FakeSource(world)
 
-    return main(argv, Runtime(open_source=open_source))
+    # Requests are counted and timed without the pause that `sync` makes between them.
+    return main(argv, Runtime(open_source=open_source, sync_interval=0.0))
 
 
 if __name__ == "__main__":

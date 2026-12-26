@@ -62,7 +62,7 @@ def run() -> int:
             raise SystemExit("the synthetic source refuses real profiles")
         return FakeSource(fake.world)
 
-    return main(sys.argv[1:], Runtime(open_source=open_source, clock=fake.clock))
+    return main(sys.argv[1:], Runtime(open_source=open_source, clock=fake.clock, sync_interval=0.0))
 
 
 if __name__ == "__main__":

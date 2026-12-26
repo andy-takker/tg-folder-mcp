@@ -657,7 +657,7 @@ def real(request: pytest.FixtureRequest, tmp_path: Path) -> Factory:
             downloads=None,
             transfer_socket=None,
             limits=Limits(),
-            runtime=Runtime(open_source=lambda _: FakeSource(world), clock=world.clock),
+            runtime=Runtime(lambda _: FakeSource(world), world.clock, sync_interval=0.0),
         )
         assert status == 0
         return IndexBackend(tmp_path / "index", clock=world.clock)

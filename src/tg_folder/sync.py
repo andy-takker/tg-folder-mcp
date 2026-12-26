@@ -59,8 +59,15 @@ class Cycle:
     """One pass: verify access, close what was lost, then read history."""
 
     def __init__(
-        self, source: Source, profile: Profile, writer: IndexWriter, clock: Callable[[], float]
+        self,
+        source: Source,
+        profile: Profile,
+        writer: IndexWriter,
+        clock: Callable[[], float],
+        interval: float = 0.0,
     ) -> None:
+        self._interval = interval
+        self._next_request = 0.0
         self._source = source
         self._profile = profile
         self._writer = writer
@@ -135,6 +142,13 @@ class Cycle:
         self.report.chats = len(self._chats)
         return True
 
+    async def _pace(self) -> None:
+        """Spread message requests evenly: nobody waits for them, and bursts cause FloodWait."""
+        now = time.monotonic()
+        if self._next_request > now:
+            await asyncio.sleep(self._next_request - now)
+        self._next_request = max(now, self._next_request) + self._interval
+
     async def _ask[T](self, peer: Peer, request: Awaitable[T]) -> T | None:
         """The answer, or None when this chat is skipped for the rest of the cycle."""
         try:
@@ -158,6 +172,7 @@ class Cycle:
         left = min(CHAT_LIMIT - self._received.get(peer, 0), CYCLE_LIMIT - self.report.received)
         if left <= 0 or peer not in self._chats:
             return False
+        await self._pace()
         asked_at = self._now()
         page = await self._ask(
             peer,
@@ -191,6 +206,7 @@ class Cycle:
 
     async def _check(self, chat: ChatInfo, ids: list[int]) -> int:
         """Ask for exact messages. Returns how many IDs stayed unknown."""
+        await self._pace()
         asked_at = self._now()
         answer = await self._ask(chat.peer, self._source.get(chat.peer, ids))
         if answer is None:
@@ -384,7 +400,8 @@ async def run_sync(
                     )
                 )
             while True:
-                attempt = _attempt(Cycle(source, profile, writer, runtime.clock), writer)
+                cycle = Cycle(source, profile, writer, runtime.clock, runtime.sync_interval)
+                attempt = _attempt(cycle, writer)
                 error = await _until_stopped(stop, attempt)
                 if watch is None:
                     return int(stop.is_set() or error is not None)

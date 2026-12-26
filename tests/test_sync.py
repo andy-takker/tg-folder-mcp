@@ -1,11 +1,13 @@
 """Collector cycles against the synthetic Telegram."""
 
 import asyncio
+import itertools
 import os
 import signal
 import sqlite3
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -844,7 +846,7 @@ async def run(bench: Bench, **changes: object) -> int:
         "downloads": None,
         "transfer_socket": None,
         "limits": Limits(),
-        "runtime": Runtime(open_source=open_source, clock=bench.now),
+        "runtime": Runtime(open_source=open_source, clock=bench.now, sync_interval=0.0),
     }
     return await run_sync(bench.profile.path, bench.index, **{**options, **changes})  # type: ignore[arg-type]
 
@@ -924,6 +926,26 @@ async def test_watch_waits_for_the_flood_pause(
     bench.world.flood = 777
     assert await run(bench, watch=300) == 0
     assert pauses[0] == 777 and pauses[1] > 700
+
+
+async def test_message_requests_are_spread_evenly(bench: Bench) -> None:
+    """A burst made the real Telegram answer with FloodWait during the first load."""
+    flood_history(bench.world, B, 350)
+    times: list[float] = []
+
+    def note(name: str) -> None:
+        if name in {"history", "get"}:
+            times.append(time.monotonic())
+
+    bench.world.hook = note
+    with IndexWriter(
+        bench.index, profile_id="profile-1", folder_id=7, retention_days=14, clock=bench.now
+    ) as writer:
+        await Cycle(bench.source, bench.profile, writer, bench.now, 0.03).run()
+    gaps = [later - earlier for earlier, later in itertools.pairwise(times)]
+    # The schedule is fixed, so a request that starts late may shorten the next gap a little.
+    assert len(gaps) >= 4 and min(gaps) > 0.015
+    assert times[-1] - times[0] >= 0.03 * len(gaps) * 0.95
 
 
 async def test_watch_ends_when_the_account_is_lost(bench: Bench) -> None:
