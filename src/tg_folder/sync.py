@@ -104,7 +104,7 @@ class Cycle:
     async def _verify(self) -> None:
         """Access first: nothing is loaded before the lost chats are gone from the index."""
         for _ in range(MAX_CHECKS):
-            if await self._verified():
+            if await self._patiently(self._verified):
                 return
         raise ToolError("scope_unverified", "Access kept changing during the check.")
 
@@ -154,9 +154,8 @@ class Cycle:
         self._next_request = max(now, self._next_request) + self._interval
 
     async def _patiently[T](self, request: Callable[[], Awaitable[T]]) -> T:
-        """Send nothing for as long as Telegram asks, then repeat the request."""
+        """Send nothing for as long as Telegram asks, then start `request` over."""
         while True:
-            await self._pace()
             try:
                 return await request()
             except FloodWait as exc:
@@ -167,8 +166,13 @@ class Cycle:
 
     async def _ask[T](self, peer: Peer, request: Callable[[], Awaitable[T]]) -> T | None:
         """The answer, or None when this chat is skipped for the rest of the cycle."""
+
+        async def paced() -> T:
+            await self._pace()
+            return await request()
+
         try:
-            answer = await self._patiently(request)
+            answer = await self._patiently(paced)
         except PeerGone:
             self._writer.revoke(peer)
             del self._chats[peer]

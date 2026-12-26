@@ -817,6 +817,30 @@ async def test_short_flood_waits_are_waited_out_within_a_limit(bench: Bench) -> 
         assert len(await bench.ids(B)) == stored
 
 
+@pytest.mark.parametrize("step", ["account_id", "folder", "chats"])
+async def test_flood_wait_during_the_access_check(bench: Bench, step: str) -> None:
+    """The whole check starts over, so a chat that left the folder meanwhile is not loaded."""
+    pauses: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        pauses.append(seconds)
+        bench.monotonic += seconds
+        only(bench.world, B)
+
+    def flood(name: str) -> None:
+        if name == step and not pauses:
+            bench.world.flood = 6
+
+    bench.world.hook = flood
+    with IndexWriter(
+        bench.index, profile_id="profile-1", folder_id=7, retention_days=14, clock=bench.now
+    ) as writer:
+        cycle = Cycle(bench.source, bench.profile, writer, bench.now, sleep=sleep)
+        await cycle.run()
+    assert pauses == [6] and cycle.report.waited == 6
+    assert set(await bench.rows()) == {B}
+
+
 async def test_session_lost_in_the_middle(bench: Bench) -> None:
     await bench.cycle()
 
