@@ -9,6 +9,8 @@ from tests.presentors.cli.test_init import Script
 from tests.support.bot_api import BotApiStub, pair
 from tests.support.stack import Client, Stack
 from tests.support.world import FakeSource, load_world
+from tg_folder.adapters.index.writer import LOCK, IndexWriter
+from tg_folder.adapters.storage.private_files import OwnerLock, write_private
 from tg_folder.adapters.storage.profile import load_profile, lock_profile
 from tg_folder.config import HOME, Instance, new_instance
 from tg_folder.domains.entities.errors import ToolError
@@ -84,6 +86,31 @@ async def test_nothing_changes_without_consent(chats: Chats) -> None:
     with lock_profile(chats.stack.private), pytest.raises(ToolError, match="session_busy"):
         await chats.run("1", "yes")
     assert chats.hidden == frozenset()
+
+
+async def test_a_saved_exclusion_is_always_in_effect(
+    chats: Chats, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever fails, a reader that is already open never serves a chat saved as hidden."""
+    settings = chats.instance.settings_file
+    async with chats.stack.client("indexed") as client:
+        everything = await chats.found(client)
+        write_private(settings, b"broken")
+        with pytest.raises(ToolError, match="invalid_argument"):
+            await chats.run("1", "yes")
+        settings.unlink()
+        with OwnerLock(chats.stack.index / LOCK), pytest.raises(ToolError, match="session_busy"):
+            await chats.run("1", "yes")
+        assert chats.hidden == frozenset() and await chats.found(client) == everything
+
+        def fail(*_: object) -> None:
+            raise OSError
+
+        with monkeypatch.context() as patch:
+            patch.setattr(IndexWriter, "erase_step", fail)
+            with pytest.raises(OSError):
+                await chats.run("1 2 3", "yes")
+        assert len(chats.hidden) == 3 and await chats.found(client) == set()
 
 
 async def test_the_own_bot_is_not_offered(chats: Chats) -> None:

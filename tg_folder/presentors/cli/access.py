@@ -47,12 +47,12 @@ def bot_peer(instance: Instance) -> Peer | None:
 def set_excluded(instance: Instance, profile: Profile, excluded: Collection[Peer]) -> None:
     """Save the exclusions. The caller owns the profile.
 
-    What the index has of these chats is erased at once, because `serve` reads it without waiting
-    for the next cycle.
+    A running `serve` reads the index without waiting for the next cycle. So the chats disappear
+    there first, all at once: a failure must not leave a saved exclusion that is not in effect.
     """
-    if profile.excluded != set(excluded):
-        save_config(replace(profile, excluded=frozenset(excluded)))
+    fresh = replace(profile, excluded=frozenset(excluded))
     if not excluded or not (instance.index / DATABASE).exists():
+        save_config(fresh)
         return
     with IndexWriter(
         instance.index,
@@ -61,8 +61,8 @@ def set_excluded(instance: Instance, profile: Profile, excluded: Collection[Peer
         retention_days=instance.settings().sync.history_days,
         clock=time.time,
     ) as writer:
-        for peer in excluded:
-            writer.revoke(peer)
+        writer.deny(excluded)
+        save_config(fresh)
         while writer.erase_step():
             pass
         writer.compact()
