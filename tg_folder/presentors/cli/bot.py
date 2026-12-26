@@ -41,7 +41,8 @@ class Environment:
     clock: Callable[[], float] = time.time
     monotonic: Callable[[], float] = time.monotonic
     console: Console = field(default_factory=Console)
-    next_steps: bool = True  # `setup` does them itself
+    # Called with the ID of a confirmed bot before anything about it is saved.
+    before_saving: Callable[[int], None] | None = None
 
 
 class Refused(Exception):
@@ -212,12 +213,14 @@ async def _init(state: Path, rebind: bool, env: Environment) -> int:
             console.show(f"Chat ID: {owner} (private)")
             if not console.agrees("Pair this user?"):
                 raise Refused("not confirmed; nothing was changed")
+            if env.before_saving:
+                env.before_saving(bot_id)
             journal.save_token(directory, token)
             store.bind(bot_id, owner, owner, int(env.clock()))
         finally:
             store.close()
     console.show("Paired.")
-    if env.next_steps:
+    if env.before_saving is None:
         console.show("Start `tg-folder bot run`.")
         console.show(f'To hide this dialog from the reader, add "user:{bot_id}" to "excluded".')
     return 0

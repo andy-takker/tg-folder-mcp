@@ -4,16 +4,21 @@ import asyncio
 import signal
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import psutil
 import pytest
 
 from tests.e2e.test_bot import BotStack
+from tests.presentors.cli.test_bot import Operator
 from tests.support.bot_api import BotApiStub
 from tests.support.stack import Stack, until
 from tg_folder.adapters.storage.profile import load_profile
-from tg_folder.config import HOME
+from tg_folder.config import HOME, new_instance
+from tg_folder.domains.entities.errors import ToolError
 from tg_folder.domains.entities.telegram import Peer
+from tg_folder.presentors.cli import bot
+from tg_folder.presentors.cli.setup import run_setup
 
 READ_TOOLS = {"tg_chats", "tg_context", "tg_recent", "tg_search"}
 
@@ -140,3 +145,58 @@ async def test_settings_switch_the_parts(whole: Whole) -> None:
         process.terminate()
         assert await asyncio.wait_for(process.wait(), 20) == 0
     assert "bot" not in whole.log
+
+
+async def test_pairing_hides_the_dialogue_that_a_collector_has_already_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    whole = Whole()
+    with BotApiStub() as whole.api:
+        try:
+            chat = f"user:{whole.api.bot_id}"
+            whole.data["chats"][chat] = {"name": "Helper"}
+            text = {"date": "2026-01-15T11:30:00Z", "text": "DIALOGUE-1 with the bot"}
+            whole.data["messages"].append({"chat": chat, "message_id": "1", **text})
+            whole.include(chat)
+            monkeypatch.setenv(HOME, str(whole.root.parent))
+            client_of, url = bot._client, whole.api.url
+            monkeypatch.setattr(
+                bot, "_client", lambda token, env: client_of(token, replace(env, base_url=url))
+            )
+            instance = new_instance(whole.name)
+            say = whole.api.say
+            operator = Operator(whole.api.token, lambda code: say(f"/start {code}"))
+
+            def setup() -> int:
+                return run_setup(instance, sign_in_again=False, pair_again=False, console=operator)
+
+            async with whole.client("indexed") as client:
+                with whole.stderr.open("a") as log:
+                    process = await asyncio.create_subprocess_exec(
+                        *whole.argv("start", whole.name), env=whole.env, cwd=whole.root, stderr=log
+                    )
+                try:
+                    await until(lambda: "sync ok" in whole.log, process)
+                    assert (await client.call("tg_search", query="DIALOGUE-1"))["items"]
+                    with pytest.raises(ToolError, match="session_busy"):
+                        await asyncio.to_thread(setup)
+                    assert not instance.paired and process.returncode is None
+                finally:
+                    process.terminate()
+                    await asyncio.wait_for(process.wait(), 20)
+
+                save = bot.journal.save_token
+
+                def saving(*args: object) -> None:
+                    assert Peer.parse(chat) in load_profile(whole.private).excluded
+                    save(*args)
+
+                monkeypatch.setattr(bot.journal, "save_token", saving)
+                assert await asyncio.to_thread(setup) == 0
+                # No cycle has run since.
+                assert not (await client.call("tg_search", query="DIALOGUE-1"))["items"]
+                assert (await client.call("tg_search", query="API-314"))["items"]
+            assert instance.paired
+            assert b"DIALOGUE-1" not in (whole.index / "index.sqlite").read_bytes()
+        finally:
+            whole.close()

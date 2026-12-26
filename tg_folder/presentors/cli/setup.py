@@ -6,8 +6,10 @@ import json
 import os
 import shutil
 import sys
+from functools import partial
 from typing import Any
 
+from tg_folder.adapters.storage.profile import owned_profile
 from tg_folder.config import HOME, Instance
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.presentors.cli.terminal import Console
@@ -53,10 +55,16 @@ def run_setup(
         not instance.paired and console.agrees("Connect a bot that can ask you questions?")
     ):
         from tg_folder.presentors.cli import bot
+        from tg_folder.presentors.cli.start import exclude_bot
 
         arguments = argparse.Namespace(bot_command="init", state=instance.bot, rebind=pair_again)
-        if status := bot.run(arguments, bot.Environment(console=console, next_steps=False)):
-            return status
+        # Holding the profile keeps a collector from reading on without the exclusion.
+        with owned_profile(instance.private) as profile:
+            exclude = partial(exclude_bot, instance, profile)
+            if status := bot.run(
+                arguments, bot.Environment(console=console, before_saving=exclude)
+            ):
+                return status
     console.show(f"\nAdd this server to your MCP client:\n{client_entry(instance)}")
     console.show(f"\nSettings: {instance.settings_file}")
     console.show(f"Start everything with: tg-folder start {instance.name}")
