@@ -33,6 +33,7 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync mypy
+      - run: uv run --no-sync lint-imports
       - run: uv run --no-sync pytest
       - run: uv build --out-dir "$RUNNER_TEMP/dist"
       - name: Install the wheel without extras, run the demo and query it over MCP
@@ -65,4 +66,4 @@ jobs:
       - run: docker build --check .
       # Builds the release targets, runs the reader with --network none over a demo index,
       # and a collector plus reader pair over a shared socket volume.
-      - run: uv run --no-sync pytest -m docker tests/test_docker.py
+      - run: uv run --no-sync pytest -m docker tests/e2e/test_docker.py

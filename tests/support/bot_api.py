@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from tg_folder.bot import store as journal
+from tg_folder.adapters import journal
 
 OWNER = 5001
 STRANGER = 6002

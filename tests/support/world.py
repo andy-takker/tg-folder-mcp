@@ -1,4 +1,4 @@
-"""Synthetic Telegram. Loads the fixture format and serves it through the Source protocol."""
+"""Synthetic Telegram. Loads the fixture format and serves it through the ISource protocol."""
 
 import asyncio
 import json
@@ -10,15 +10,23 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from tg_folder.errors import (
+from tg_folder.adapters.telegram.rpc_gate import RpcGate
+from tg_folder.domains.entities.errors import (
     AuthLost,
     FileReferenceExpired,
     FloodWait,
     NetworkError,
     PeerGone,
 )
-from tg_folder.model import ChatInfo, Folder, Peer, RawMedia, RawMessage, Variant
-from tg_folder.source import BLOCK, Page, RpcGate
+from tg_folder.domains.entities.telegram import (
+    ChatInfo,
+    Folder,
+    Peer,
+    RawMedia,
+    RawMessage,
+    Variant,
+)
+from tg_folder.domains.interfaces.source import BLOCK, Page
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "folder.json"
 PHOTO_BEST, PHOTO_THUMB = 300_000, 5_000

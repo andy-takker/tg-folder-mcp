@@ -7,9 +7,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from tg_folder.bot import api
-from tg_folder.bot.broker import Broker
-from tg_folder.bot.store import Store
+from tg_folder.adapters import bot_api as api
+from tg_folder.adapters.journal import Store
+from tg_folder.domains.use_cases.ask_owner import Broker
 
 from .bot_api import BotApiStub
 

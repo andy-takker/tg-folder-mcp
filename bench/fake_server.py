@@ -20,13 +20,13 @@ def load_fake_world():
 
 def run(argv: list[str]) -> int:
     if argv[0] == "bot":
-        from tg_folder.bot import command
-        from tg_folder.cli import build_parser
+        from tg_folder.presentors.cli import bot as command
+        from tg_folder.presentors.cli.app import build_parser
 
         environment = command.Environment(base_url=os.environ["TGF_BENCH_BOT_API"])
         return command.run(build_parser().parse_args(argv), environment)
 
-    from tg_folder.cli import main
+    from tg_folder.presentors.cli.app import main
     from tg_folder.runtime import Runtime
 
     def open_source(profile):

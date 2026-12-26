@@ -268,8 +268,9 @@ async def recovery(
 _SEED_PRIVATE = """
 import sys
 from pathlib import Path
-from tg_folder.fsutil import write_private
-from tg_folder.profile import Profile, Secret, save_profile
+from tg_folder.adapters.storage.private_files import write_private
+from tg_folder.adapters.storage.profile import save_profile
+from tg_folder.domains.entities.profile import Profile, Secret
 private = Path("/data/private")
 save_profile(Profile(private, "fake-bench", 9001, 7), Secret(1, "synthetic", "synthetic"))
 write_private(private / "world.json", sys.stdin.buffer.read())

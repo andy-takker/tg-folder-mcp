@@ -9,11 +9,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from tg_folder.backend import ContextSlice, View
-from tg_folder.errors import ToolError
-from tg_folder.model import ChatInfo, Gap, Message, Peer, PeerSlice
-from tg_folder.policy import Scope, admit, compute_scope
-from tg_folder.textquery import Query
+from tg_folder.domains.entities.errors import ToolError
+from tg_folder.domains.entities.telegram import ChatInfo, Gap, Message, Peer, PeerSlice
+from tg_folder.domains.interfaces.backend import ContextSlice, IView
+from tg_folder.domains.services.policy import Scope, admit, compute_scope
+from tg_folder.domains.services.text_query import Query
 
 from .world import World, load_world
 
@@ -39,7 +39,7 @@ class MemoryBackend:
         )
 
     @asynccontextmanager
-    async def view(self) -> AsyncIterator[View]:
+    async def view(self) -> AsyncIterator[IView]:
         yield _MemoryView(self)
 
     async def close(self) -> None: ...
@@ -133,7 +133,7 @@ async def fake_bot(op: str, args: dict[str, Any]) -> dict[str, Any]:
 async def _main() -> None:
     import os
 
-    from tg_folder.server import build_server, serve_stdio, silence_libraries
+    from tg_folder.presentors.mcp.server import build_server, serve_stdio, silence_libraries
 
     silence_libraries()
     world = load_world()

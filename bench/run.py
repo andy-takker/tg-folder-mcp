@@ -47,15 +47,18 @@ from harness import (
 )
 from mcp import ClientSession
 
-from tg_folder.bot import store as bot_store
-from tg_folder.fsutil import make_private_dir
+from tg_folder.adapters import journal as bot_store
+from tg_folder.adapters.storage.private_files import make_private_dir
 
 FIRST_CHAT = str(generate.chats()[0].peer)
 PROTOCOL_VERSION = "2025-06-18"
 IMAGE_TARGETS = ("reader", "telegram", "bot")
 MANY_CHATS = 200
 # Run in a fresh interpreter: import time, then RSS of a reader that has served nothing yet.
-READER_IMPORTS = "import tg_folder.cli, tg_folder.server, tg_folder.index"
+READER_IMPORTS = (
+    "import tg_folder.presentors.cli.app, tg_folder.presentors.mcp.app,"
+    " tg_folder.adapters.index.maintenance"
+)
 IMPORT_PROBE = f"""
 import psutil, sys, time
 me = psutil.Process()

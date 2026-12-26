@@ -13,9 +13,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from tg_folder.fsutil import make_private_dir, write_private_json
-from tg_folder.model import ChatInfo, Peer, RawMessage
-from tg_folder.profile import Profile, Secret, save_profile
+from tg_folder.adapters.storage.private_files import make_private_dir, write_private_json
+from tg_folder.adapters.storage.profile import save_profile
+from tg_folder.domains.entities.profile import Profile, Secret
+from tg_folder.domains.entities.telegram import ChatInfo, Peer, RawMessage
 
 SEED = 20_261_226
 MESSAGES = 100_000
@@ -99,7 +100,7 @@ def messages(
 def index_writer(
     directory: Path, clock: Callable[[], float], *, retention_days: int = DAYS
 ) -> Iterator[Any]:
-    from tg_folder.index_writer import IndexWriter
+    from tg_folder.adapters.index.writer import IndexWriter
 
     with IndexWriter(
         directory,
@@ -126,8 +127,8 @@ def erase(writer: Any) -> None:
 
 def add_messages(writer: Any, chat: ChatInfo, rows: list[RawMessage], head: int, now: int) -> None:
     """Store `rows` (oldest first) as the newest page above message `head`, without a gap."""
-    from tg_folder.index_writer import HistoryGap
-    from tg_folder.source import Page
+    from tg_folder.domains.entities.index import HistoryGap
+    from tg_folder.domains.interfaces.source import Page
 
     writer.store_page(chat, Page(rows[::-1], chat), now)
     # The page leaves "between head and its oldest row" open; the end of history closes that.

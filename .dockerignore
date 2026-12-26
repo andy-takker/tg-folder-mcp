@@ -5,7 +5,7 @@
 !README.md
 !LICENSE
 !.python-version
-!src/**
+!tg_folder/**
 !tests/__init__.py
 !tests/support/**
 !fixtures/folder.json

@@ -18,7 +18,7 @@ import os
 import time
 from pathlib import Path
 
-from tg_folder.bot import command
+from tg_folder.presentors.cli import bot as command
 
 
 def _clock() -> float:

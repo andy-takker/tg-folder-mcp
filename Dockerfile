@@ -32,28 +32,28 @@ COPY pyproject.toml uv.lock README.md LICENSE .python-version ./
 FROM builder AS build-reader
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --no-install-project
-COPY src ./src
+COPY tg_folder ./tg_folder
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 FROM builder AS build-telegram
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --no-install-project --extra telegram
-COPY src ./src
+COPY tg_folder ./tg_folder
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --extra telegram
 
 FROM builder AS build-bot
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --no-install-project --extra bot
-COPY src ./src
+COPY tg_folder ./tg_folder
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --extra bot
 
 FROM builder AS build-test
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --no-install-project --extra telegram --extra bot
-COPY src ./src
+COPY tg_folder ./tg_folder
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable --extra telegram --extra bot
 

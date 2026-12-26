@@ -26,10 +26,11 @@ telegram = ["telethon>=1.46.0,<2", "cryptg>=0.6.1,<1"]
 bot = ["httpx2>=2.18,<3"]
 
 [project.scripts]
-tg-folder = "tg_folder.cli:main"
+tg-folder = "tg_folder.presentors.cli.app:main"
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.5,<3",
     "mypy>=2.5,<3",
     "psutil>=7.2,<8",
     "pytest>=9.2,<10",
@@ -38,11 +39,11 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/tg_folder"]
+packages = ["tg_folder"]
 
 [tool.hatch.build.targets.sdist]
 only-include = [
-    "src",
+    "tg_folder",
     "tests",
     "fixtures",
     "examples",
@@ -69,7 +70,6 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py314"
-src = ["src", "tests"]
 extend-exclude = ["examples/smoke_314.py"] # supplied probe, kept as received
 
 [tool.ruff.lint]
@@ -88,9 +88,30 @@ ignore = [
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["src/tg_folder"]
+files = ["tg_folder"]
 
 [[tool.mypy.overrides]]
 module = ["telethon.*"]
 ignore_missing_imports = true
 follow_untyped_imports = false
+
+[tool.importlinter]
+root_package = "tg_folder"
+
+[[tool.importlinter.contracts]]
+name = "Domains know only themselves"
+type = "forbidden"
+source_modules = ["tg_folder.domains"]
+forbidden_modules = ["tg_folder.adapters", "tg_folder.presentors", "tg_folder.runtime"]
+
+[[tool.importlinter.contracts]]
+name = "Inside domains, imports point to the entities"
+type = "layers"
+layers = ["use_cases", "interfaces", "services", "entities"]
+containers = ["tg_folder.domains"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not know presentors"
+type = "forbidden"
+source_modules = ["tg_folder.adapters"]
+forbidden_modules = ["tg_folder.presentors", "tg_folder.runtime"]

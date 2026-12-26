@@ -10,10 +10,10 @@ import sys
 import time
 from pathlib import Path
 
-from tg_folder.cli import main
-from tg_folder.profile import Profile
+from tg_folder.domains.entities.profile import Profile
+from tg_folder.domains.interfaces.source import ISource
+from tg_folder.presentors.cli.app import main
 from tg_folder.runtime import Runtime
-from tg_folder.source import Source
 
 from .world import FakeSource, World, load_world
 
@@ -57,7 +57,7 @@ class FileWorld:
 def run() -> int:
     fake = FileWorld(Path(os.environ["TGF_FAKE_WORLD"]))
 
-    def open_source(profile: Profile) -> Source:
+    def open_source(profile: Profile) -> ISource:
         if not profile.profile_id.startswith("fake-"):
             raise SystemExit("the synthetic source refuses real profiles")
         return FakeSource(fake.world)

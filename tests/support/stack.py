@@ -16,8 +16,9 @@ from typing import Any
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from tg_folder.fsutil import make_private_dir
-from tg_folder.profile import Profile, Secret, save_profile
+from tg_folder.adapters.storage.private_files import make_private_dir
+from tg_folder.adapters.storage.profile import save_profile
+from tg_folder.domains.entities.profile import Profile, Secret
 
 from .world import FIXTURE
 
