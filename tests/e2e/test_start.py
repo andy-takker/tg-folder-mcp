@@ -95,6 +95,32 @@ async def test_one_command_serves_search_files_and_questions(whole: Whole) -> No
     assert whole.free() and "Traceback" not in whole.log
 
 
+async def test_two_instances_run_side_by_side(whole: Whole) -> None:
+    other = Whole()
+    with BotApiStub() as other.api:
+        BotStack(other, other.api)
+        other.remove("channel:101")
+        other.include("channel:105")
+        try:
+            async with (
+                whole.started(),
+                other.started(),
+                whole.client("indexed") as work,
+                other.client("indexed") as personal,
+            ):
+                for stack, client, chat in (
+                    (whole, work, "channel:101"),
+                    (other, personal, "channel:105"),
+                ):
+                    items = (await client.call("tg_search", query="API-314"))["items"]
+                    assert {item["chat"] for item in items} == {chat}
+                    await client.call("tg_ask", question="Ready?")
+                    [sent] = await asyncio.to_thread(stack.api.wait_sent, 1)
+                    assert sent["text"].startswith(stack.name)
+        finally:
+            other.close()
+
+
 async def test_closed_terminal_stops_everything(whole: Whole) -> None:
     async with whole.started() as process:
         process.send_signal(signal.SIGHUP)

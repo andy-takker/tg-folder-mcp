@@ -22,12 +22,10 @@ from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl
 
 import generate
 import index_scenarios
 import psutil
-from aiogram.types import BotFullInfo
 from harness import (
     BIN,
     DOCKER_PREFIX,
@@ -134,14 +132,11 @@ class StubBotApi:
             while head := await reader.readuntil(b"\r\n\r\n"):
                 request, *headers = head.decode("latin-1").split("\r\n")
                 length = next(
-                    (
-                        int(line.split(":")[1])
-                        for line in headers
-                        if line.lower().startswith("content-length")
-                    ),
-                    0,
+                    int(line.split(":")[1])
+                    for line in headers
+                    if line.lower().startswith("content-length")
                 )
-                params = dict(parse_qsl((await reader.readexactly(length)).decode()))
+                params = json.loads(await reader.readexactly(length))
                 result = await self._result(request.split()[1].rsplit("/", 1)[1], params)
                 body = json.dumps({"ok": True, "result": result}).encode()
                 writer.write(
@@ -157,17 +152,15 @@ class StubBotApi:
     async def _result(self, method: str, params: dict[str, Any]) -> Any:
         match method:
             case "getMe":
-                flags = [name for name, f in BotFullInfo.model_fields.items() if f.is_required()]
-                return dict.fromkeys(flags, False) | {"id": 1000, "is_bot": True, "first_name": "b"}
+                return {"id": 1000}
             case "getWebhookInfo":
-                return {"url": "", "has_custom_certificate": False, "pending_update_count": 0}
+                return {"url": ""}
             case "getUpdates":
-                await asyncio.sleep(int(params.get("timeout", 0)))
+                await asyncio.sleep(params.get("timeout", 0))
                 return []
             case _:
                 self.sent += 1
-                chat = {"id": int(params["chat_id"]), "type": "private"}
-                return {"message_id": self.sent, "date": int(time.time()), "chat": chat}
+                return {"message_id": self.sent}
 
 
 # --- setup -----------------------------------------------------------------------------------
@@ -722,7 +715,7 @@ def cpu_model() -> str:
 
 def environment() -> dict[str, Any]:
     versions = {"python": platform.python_version(), "sqlite": sqlite3.sqlite_version}
-    for package in ("tg-folder-mcp", "mcp", "pydantic", "telethon", "aiogram", "psutil"):
+    for package in ("tg-folder-mcp", "mcp", "pydantic", "telethon", "httpx2", "psutil"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:

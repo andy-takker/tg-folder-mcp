@@ -6,12 +6,12 @@ import json
 import os
 import shutil
 import sys
-from functools import partial
 from typing import Any
 
 from tg_folder.adapters.storage.profile import owned_profile
 from tg_folder.config import HOME, Instance
 from tg_folder.domains.entities.errors import ToolError
+from tg_folder.domains.entities.telegram import Peer
 from tg_folder.presentors.cli.terminal import Console
 
 LONGEST_CALL_MS = 1_860_000  # above the 1800 seconds of the longest `tg_wait`
@@ -55,12 +55,15 @@ def run_setup(
         not instance.paired and console.agrees("Connect a bot that can ask you questions?")
     ):
         from tg_folder.presentors.cli import bot
-        from tg_folder.presentors.cli.start import exclude_bot
+        from tg_folder.presentors.cli.access import set_excluded
 
         arguments = argparse.Namespace(bot_command="init", state=instance.bot, rebind=pair_again)
         # Holding the profile keeps a collector from reading on without the exclusion.
         with owned_profile(instance.private) as profile:
-            exclude = partial(exclude_bot, instance, profile)
+
+            def exclude(bot_id: int) -> None:
+                set_excluded(instance, profile, profile.excluded | {Peer("user", bot_id)})
+
             if status := bot.run(
                 arguments, bot.Environment(console=console, before_saving=exclude)
             ):

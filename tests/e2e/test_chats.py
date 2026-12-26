@@ -1,0 +1,95 @@
+"""`tg-folder chats`: hide a chat from the agent and show it again."""
+
+import asyncio
+from collections.abc import Iterator
+
+import pytest
+
+from tests.presentors.cli.test_init import Script
+from tests.support.bot_api import BotApiStub, pair
+from tests.support.stack import Client, Stack
+from tests.support.world import FakeSource, load_world
+from tg_folder.adapters.storage.profile import load_profile, lock_profile
+from tg_folder.config import HOME, Instance, new_instance
+from tg_folder.domains.entities.errors import ToolError
+from tg_folder.domains.entities.telegram import Peer
+from tg_folder.presentors.cli.access import run_chats
+
+DEV, RELEASES = Peer("channel", 101), Peer("channel", 102)
+
+
+class Chats:
+    def __init__(self, stack: Stack, instance: Instance) -> None:
+        self.stack, self.instance = stack, instance
+
+    @property
+    def hidden(self) -> frozenset[Peer]:
+        return load_profile(self.stack.private).excluded
+
+    async def run(self, *answers: str, tty: bool = True) -> tuple[int, str]:
+        script = Script([], list(answers), tty)
+        world = load_world(self.stack.data)
+        status = await run_chats(
+            self.instance, open_source=lambda _: FakeSource(world), console=script
+        )
+        return status, script.text
+
+    async def found(self, client: Client) -> set[str]:
+        items = (await client.call("tg_search", query="API-314"))["items"]
+        return {item["chat"] for item in items}
+
+
+@pytest.fixture
+def chats(monkeypatch: pytest.MonkeyPatch) -> Iterator[Chats]:
+    stack = Stack()
+    monkeypatch.setenv(HOME, str(stack.root.parent))
+    stack.include("channel:105")
+    assert stack.sync().returncode == 0
+    yield Chats(stack, new_instance(stack.root.name))
+    stack.close()
+
+
+async def test_a_hidden_chat_is_gone_at_once_and_stays_hidden(chats: Chats) -> None:
+    async with chats.stack.client("indexed") as client:
+        everything = await chats.found(client)
+        assert everything == {"channel:101", "channel:105"}
+        status, text = await chats.run("1", "yes")
+        assert status == 0 and "Hide from the agent: Разработка" in text
+        assert chats.hidden == {DEV}
+        assert await chats.found(client) == {"channel:105"}  # without another cycle
+        assert "повторять запрос".encode() not in (chats.stack.index / "index.sqlite").read_bytes()
+        assert (await asyncio.to_thread(chats.stack.sync)).returncode == 0
+        assert await chats.found(client) == {"channel:105"}
+
+        status, text = await chats.run("1", "yes")
+        assert status == 0 and "Show to the agent again: Разработка" in text
+        assert chats.hidden == frozenset()
+        assert (await asyncio.to_thread(chats.stack.sync)).returncode == 0
+        assert await chats.found(client) == everything
+
+
+async def test_several_chats_after_a_mistake(chats: Chats) -> None:
+    status, text = await chats.run("0", "2, x", "1, 2", "yes")
+    assert status == 0 and text.count("Use the numbers of the list.") == 2
+    assert chats.hidden == {DEV, RELEASES}
+
+
+async def test_nothing_changes_without_consent(chats: Chats) -> None:
+    assert (await chats.run(""))[0] == 0
+    assert (await chats.run("1", "no"))[0] == 1
+    with pytest.raises(ToolError, match="invalid_argument"):
+        await chats.run("9", "9", "9")
+    with pytest.raises(ToolError, match="auth_required"):
+        await chats.run(tty=False)
+    with lock_profile(chats.stack.private), pytest.raises(ToolError, match="session_busy"):
+        await chats.run("1", "yes")
+    assert chats.hidden == frozenset()
+
+
+async def test_the_own_bot_is_not_offered(chats: Chats) -> None:
+    with BotApiStub() as api:
+        pair(chats.instance.bot, api)
+        chats.stack.data["chats"][f"user:{api.bot_id}"] = {"name": "Own bot"}
+        chats.stack.include(f"user:{api.bot_id}")
+        status, text = await chats.run("")
+    assert status == 0 and "Разработка" in text and "Own bot" not in text

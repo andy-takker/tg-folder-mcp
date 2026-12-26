@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 FAILED, USAGE, INTERRUPTED = 1, 2, 130
 # Import name of an optional dependency -> the extra that provides it.
-EXTRAS = {"telethon": "telegram", "cryptg": "telegram", "aiogram": "bot"}
+EXTRAS = {"telethon": "telegram", "cryptg": "telegram", "httpx2": "bot"}
 
 
 class Parser(argparse.ArgumentParser):
@@ -69,6 +69,7 @@ def _parser(*, with_bot: bool) -> Parser:
     for command, text in (
         ("start", "run everything an instance needs"),
         ("folder", "select another Telegram folder without signing in again"),
+        ("chats", "hide chats of the folder from the agent, or show them again"),
         ("settings", "show the settings and the path of their file"),
     ):
         named = commands.add_parser(command, help=text)
@@ -225,6 +226,13 @@ def _folder(args: argparse.Namespace, runtime: Runtime) -> int:
     )
 
 
+def _chats(args: argparse.Namespace, runtime: Runtime) -> int:
+    from tg_folder.config import find_instance
+    from tg_folder.presentors.cli.access import run_chats
+
+    return asyncio.run(run_chats(find_instance(args.name), open_source=runtime.open_source))
+
+
 def _settings(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.config import find_instance
 
@@ -344,6 +352,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Runtime], int]] = {
     "setup": _setup,
     "start": _start,
     "folder": _folder,
+    "chats": _chats,
     "settings": _settings,
     "init": _init,
     "doctor": _doctor,

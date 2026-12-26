@@ -6,7 +6,7 @@ Optional. Every image runs the same `tg-folder` command as a local install.
 |---|---|---|
 | `reader` | base package | `serve --mode indexed` |
 | `telegram` | base + Telethon | `init`, `sync`, `serve --mode live` |
-| `bot` | base + aiogram | `bot init`, `bot run` |
+| `bot` | base + HTTP client | `bot init`, `bot run` |
 
 ```sh
 docker build --target reader -t tg-folder:reader .

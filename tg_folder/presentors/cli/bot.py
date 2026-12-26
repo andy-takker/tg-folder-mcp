@@ -94,9 +94,9 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
     except (Refused, UnsafePath) as exc:
         _report(str(exc))
     except ModuleNotFoundError as exc:
-        if exc.name != "aiogram":
+        if exc.name != "httpx2":
             raise
-        _report("aiogram is missing; install the `bot` extra, for example `uv sync --extra bot`")
+        _report("httpx2 is missing; install the `bot` extra, for example `uv sync --extra bot`")
     except sqlite3.Error, OSError:
         _report("io_error: the state directory or the socket cannot be used")
     except Exception as exc:  # a traceback could quote private data
@@ -105,9 +105,9 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
 
 
 def _client(token: str, env: Environment) -> BotApi:
-    from tg_folder.adapters.bot_api import BotApi
+    from tg_folder.adapters.bot_api import BASE_URL, BotApi
 
-    return BotApi(token, base_url=env.base_url)
+    return BotApi(token, base_url=env.base_url or BASE_URL)
 
 
 # bot run
@@ -229,9 +229,9 @@ async def _init(state: Path, rebind: bool, env: Environment) -> int:
 async def _pair(client: BotApi, store: journal.Store, bot_id: int, env: Environment) -> int:
     """Wait for `/start CODE` in a private chat. Returns the user ID, which is also the chat ID."""
     from tg_folder.domains.entities import bot as api
-    from tg_folder.domains.use_cases.ask_owner import digest
+    from tg_folder.domains.use_cases.ask_owner import digest, private_text
 
-    async def receive(wait_s: int) -> list[api.Update]:
+    async def receive(wait_s: int) -> list[dict[str, Any]]:
         now = int(env.clock())
         updates = await client.get_updates(store.next_offset(bot_id, now), wait_s=wait_s)
         # The previous owner may still answer until the new one is confirmed.
@@ -258,11 +258,14 @@ async def _pair(client: BotApi, store: journal.Store, bot_id: int, env: Environm
         if env.monotonic() >= deadline:
             break
         for update in updates:
-            command, _, received = update.text.strip().partition(" ")
+            typed = private_text(update.get("message"))
+            if typed is None:
+                continue
+            command, _, received = typed[1].strip().partition(" ")
             if command != "/start" or not received:
                 continue  # Telegram sends a bare /start when a chat is opened
             if hmac.compare_digest(received.strip().encode("utf-8", "replace"), code.encode()):
-                return update.sender_id
+                return typed[0]
             wrong += 1
             if wrong >= MAX_WRONG_CODES:
                 raise Refused("too many wrong codes; run `bot init` again")

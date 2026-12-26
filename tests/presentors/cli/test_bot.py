@@ -102,7 +102,7 @@ def test_only_the_sender_of_the_code_is_paired(
 ) -> None:
     def on_code(code: str) -> None:
         assert len(code) * 4 >= 64
-        origin = {"type": "hidden_user", "date": 1, "sender_user_name": "Synthetic"}
+        origin = {"type": "user", "date": 1}
         stub.say("/start", user=STRANGER)
         stub.say("hello", user=STRANGER)
         stub.say("/start 0000", user=STRANGER)
@@ -366,14 +366,13 @@ def test_status_shows_counts_only(
     }
 
 
-def test_missing_aiogram_gives_a_hint(
+def test_missing_http_client_gives_a_hint(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setitem(sys.modules, "aiogram", None)
+    monkeypatch.setitem(sys.modules, "httpx2", None)
     monkeypatch.delitem(sys.modules, "tg_folder.adapters.bot_api", raising=False)
     monkeypatch.delattr("tg_folder.adapters.bot_api", raising=False)
     (home / "bot").mkdir(mode=0o700)
     state = str(home / "bot")
     assert command.run(arguments("run", "--state", state, "--socket", str(home / "s"))) == 1
-    error = capsys.readouterr().err
-    assert "aiogram is missing" in error and "`bot` extra" in error
+    assert "`bot` extra" in capsys.readouterr().err

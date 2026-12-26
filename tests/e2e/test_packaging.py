@@ -262,7 +262,7 @@ def test_no_home_paths_or_personal_names(archive: str, request: pytest.FixtureRe
     assert leaking == []
 
 
-def test_base_install_needs_neither_telethon_nor_aiogram(wheel: dict[str, bytes]) -> None:
+def test_base_install_needs_neither_telethon_nor_httpx2(wheel: dict[str, bytes]) -> None:
     (metadata,) = [data for name, data in wheel.items() if name.endswith(".dist-info/METADATA")]
     requires = BytesParser().parsebytes(metadata).get_all("Requires-Dist", [])
     by_extra: dict[str, set[str]] = {}
@@ -272,6 +272,6 @@ def test_base_install_needs_neither_telethon_nor_aiogram(wheel: dict[str, bytes]
         name = re.match(r"[A-Za-z0-9._-]+", requirement.strip())
         assert name is not None
         by_extra.setdefault(extra[1] if extra else "", set()).add(name[0].lower())
-    assert not by_extra[""] & {"telethon", "cryptg", "aiogram"}
+    assert not by_extra[""] & {"telethon", "cryptg", "httpx2"}
     assert "telethon" in by_extra["telegram"]
-    assert "aiogram" in by_extra["bot"]
+    assert "httpx2" in by_extra["bot"]

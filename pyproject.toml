@@ -23,7 +23,7 @@ classifiers = [
 
 [project.optional-dependencies]
 telegram = ["telethon>=1.46.0,<2", "cryptg>=0.6.1,<1"]
-bot = ["aiogram>=3.34,<4"]
+bot = ["httpx2>=2.18,<3"]
 
 [project.scripts]
 tg-folder = "tg_folder.presentors.cli.app:main"

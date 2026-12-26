@@ -1,135 +1,129 @@
-"""The four Bot API methods the broker needs, on top of aiogram.
+"""The four Bot API methods the broker needs.
 
 The token is part of every URL. No exception, log record or repr of this module may carry it, so
-errors are raised outside `except` blocks: a chained aiogram exception would keep the request.
+errors are raised outside `except` blocks: a chained httpx2 exception would keep the request.
 """
 
-import json
 import logging
-from collections.abc import Awaitable
 from typing import Any
 
-from aiogram import Bot
-from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.client.telegram import PRODUCTION, TelegramAPIServer
-from aiogram.exceptions import (
-    AiogramError,
-    ClientDecodeError,
-    TelegramConflictError,
-    TelegramNetworkError,
-    TelegramNotFound,
-    TelegramRetryAfter,
-    TelegramUnauthorizedError,
+import httpx2
+
+from tg_folder.domains.entities.bot import (
+    POLL_LIMIT,
+    ApiError,
+    Conflict,
+    NotSent,
+    Rejected,
+    RetryAfter,
+    Unauthorized,
+    Uncertain,
 )
-from aiogram.methods import GetUpdates, Response, TelegramMethod
-from aiogram.types import ForceReply, LinkPreviewOptions, Message
-from aiohttp import ClientConnectorError
-from pydantic import ValidationError
 
-from tg_folder.domains.entities import bot as api
-
-REQUEST_S = 10
-_INDIRECT = {"sender_chat", "via_bot", "edit_date", "is_automatic_forward"}
+BASE_URL = "https://api.telegram.org"
 
 
-class _GetUpdates(GetUpdates):
-    """Raw updates: with aiogram's own type one unknown message would hide the whole batch."""
-
-    __returning__ = list[Any]
-
-
-class _Session(AiohttpSession):
-    def check_response(
-        self, bot: Bot, method: TelegramMethod[Any], status_code: int, content: str
-    ) -> Response[Any]:
-        """Two answers that aiogram misreads when Telegram leaves out an optional field."""
-        if status_code >= 500:
-            raise api.Uncertain
-        if status_code == 429 and '"retry_after"' not in content:
-            raise api.RetryAfter(5)
-        return super().check_response(bot, method, status_code, content)
+def _silence_http_logs() -> None:
+    for name in ("httpx2", "httpcore2"):
+        logger = logging.getLogger(name)
+        logger.setLevel(logging.CRITICAL + 1)
+        logger.propagate = False
 
 
-def _failure(exc: Exception) -> api.ApiError:
-    match exc:
-        case TelegramNetworkError(original=ClientConnectorError()):
-            return api.NotSent()
-        case TelegramNetworkError() | ClientDecodeError():
-            return api.Uncertain()
-        case TelegramUnauthorizedError() | TelegramNotFound():  # an unknown token has no methods
-            return api.Unauthorized()
-        case TelegramConflictError():
-            return api.Conflict()
-        case TelegramRetryAfter():
-            return api.RetryAfter(exc.retry_after)
+def _failure(status: int, body: Any) -> ApiError:
+    match status:
+        case 401 | 404:  # an unknown token has no methods, hence 404
+            return Unauthorized()
+        case 409:
+            return Conflict()
+        case 429:
+            parameters = body.get("parameters") if isinstance(body, dict) else None
+            seconds = parameters.get("retry_after") if isinstance(parameters, dict) else None
+            return RetryAfter(seconds if isinstance(seconds, int) and seconds > 0 else 5)
+        case _ if 400 <= status < 500:
+            return Rejected()
         case _:
-            return api.Rejected()
-
-
-async def _call[T](request: Awaitable[T]) -> T:
-    failure: api.ApiError = api.Uncertain()
-    try:
-        if (result := await request) is not None:
-            return result
-    except AiogramError as exc:
-        failure = _failure(exc)
-    except UnicodeDecodeError:
-        pass
-    raise failure
-
-
-def _update(update_id: int, raw: Any, bot_id: int) -> api.Update:
-    """Only a text that a person typed in a private chat with the bot has content."""
-    try:
-        message = Message.model_validate(raw)
-    except ValidationError:
-        return api.Update(update_id)
-    sender, chat, target = message.from_user, message.chat, message.reply_to_message
-    if sender is None or sender.is_bot or chat.type != "private" or chat.id != sender.id:
-        return api.Update(update_id)
-    if message.text is None or any(
-        name in _INDIRECT or name.startswith("forward_") for name in message.model_fields_set
-    ):
-        return api.Update(update_id)
-    reply_to = None
-    if target and target.from_user and (target.from_user.id, target.chat.id) == (bot_id, chat.id):
-        reply_to = target.message_id
-    return api.Update(update_id, sender.id, message.text, int(message.date.timestamp()), reply_to)
+            return Uncertain()
 
 
 class BotApi:
-    def __init__(self, token: str, *, base_url: str | None = None) -> None:
-        for name in ("aiogram", "aiohttp"):
-            logging.getLogger(name).setLevel(logging.CRITICAL + 1)
-        server = TelegramAPIServer.from_base(base_url) if base_url else PRODUCTION
-        session = _Session(api=server, json_loads=json.loads, timeout=REQUEST_S)
-        self._bot = Bot(token, session=session)
+    def __init__(self, token: str, *, base_url: str = BASE_URL) -> None:
+        _silence_http_logs()
+        self._prefix = f"{base_url}/bot{token}/"
+        self._http = httpx2.AsyncClient(
+            trust_env=False, timeout=httpx2.Timeout(10, connect=5, pool=5)
+        )
 
     async def __aenter__(self) -> BotApi:
         return self
 
     async def __aexit__(self, *_: object) -> None:
-        await self._bot.session.close()
+        await self._http.aclose()
+
+    async def _call(
+        self, method: str, params: dict[str, Any] | None = None, *, wait_s: int = 0
+    ) -> Any:
+        timeout = httpx2.Timeout(10 + wait_s, connect=5, pool=5)
+        failure: ApiError
+        try:
+            response = await self._http.post(
+                self._prefix + method, json=params or {}, timeout=timeout
+            )
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+        except httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout:
+            failure = NotSent()
+        except httpx2.HTTPError:
+            failure = Uncertain()
+        else:
+            if response.status_code != 200:
+                failure = _failure(response.status_code, body)
+            elif isinstance(body, dict) and body.get("ok") is True and "result" in body:
+                return body["result"]
+            else:
+                failure = Uncertain()
+        raise failure
 
     async def get_me(self) -> int:
-        return (await _call(self._bot.get_me())).id
+        """The numeric ID of the bot."""
+        me = await self._call("getMe")
+        if not isinstance(me, dict) or not isinstance(me.get("id"), int):
+            raise Uncertain
+        return int(me["id"])
 
     async def has_webhook(self) -> bool:
-        return bool((await _call(self._bot.get_webhook_info())).url)
+        info = await self._call("getWebhookInfo")
+        if not isinstance(info, dict):
+            raise Uncertain
+        return bool(info.get("url"))
 
-    async def get_updates(self, offset: int | None, *, wait_s: int) -> list[api.Update]:
-        method = _GetUpdates(
-            offset=offset, limit=api.POLL_LIMIT, timeout=wait_s, allowed_updates=["message"]
-        )
-        batch: list[Any] = await _call(self._bot(method, request_timeout=REQUEST_S + wait_s))
-        return [_update(raw["update_id"], raw.get("message"), self._bot.id) for raw in batch]
+    async def get_updates(self, offset: int | None, *, wait_s: int) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {
+            "timeout": wait_s,
+            "limit": POLL_LIMIT,
+            "allowed_updates": ["message"],
+        }
+        if offset is not None:
+            params["offset"] = offset
+        updates = await self._call("getUpdates", params, wait_s=wait_s)
+        if not isinstance(updates, list):
+            raise Uncertain
+        return updates
 
     async def send_message(self, chat_id: int, text: str, *, force_reply: bool) -> int:
-        request = self._bot.send_message(
-            chat_id,
-            text,
-            protect_content=True,
-            link_preview_options=LinkPreviewOptions(is_disabled=True),
-            reply_markup=ForceReply(force_reply=True) if force_reply else None,
-        )
-        return (await _call(request)).message_id
+        """Send plain text once. Returns the message ID confirmed by Telegram."""
+        params: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": text,
+            "protect_content": True,
+            "link_preview_options": {"is_disabled": True},
+        }
+        if force_reply:
+            params["reply_markup"] = {"force_reply": True}
+        sent = await self._call("sendMessage", params)
+        message_id = sent.get("message_id") if isinstance(sent, dict) else None
+        if not isinstance(message_id, int) or message_id <= 0:
+            raise Uncertain
+        return message_id

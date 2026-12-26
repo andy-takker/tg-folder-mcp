@@ -61,10 +61,11 @@ tg-folder start work
 | What | How |
 |---|---|
 | Another Telegram folder | Stop `start`, run `tg-folder folder work`. No new sign-in. The index of the old folder is deleted |
+| Hide a chat of the folder from the agent, or show it again | Stop `start`, run `tg-folder chats work`. Hidden messages leave the index at once |
 | Update interval, history, file limits, bot label, switching files or the bot off | `tg-folder settings work` prints the values and the path of `settings.toml`. Edit the file |
 | Another account or a lost session | `tg-folder setup work --sign-in-again` |
 | Another bot or owner | `tg-folder setup work --pair-again` |
-| A second folder at the same time | `tg-folder setup NAME` with another name, a session and a bot of its own |
+| Different folders for work and private life | `tg-folder setup personal` and `tg-folder start personal`. Put `serve work` into one client profile and `serve personal` into the other. Each has its own sign-in, index, settings and bot; the Telegram account may be the same |
 
 After a change, restart `tg-folder start` and the server in your MCP client.
 

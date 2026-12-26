@@ -24,7 +24,6 @@ from tg_folder.adapters.storage.profile import (
     load_profile,
     lock_profile,
     new_profile_id,
-    owned_profile,
     save_config,
     save_profile,
 )
@@ -34,6 +33,7 @@ from tg_folder.domains.entities.profile import Profile, Secret
 from tg_folder.domains.entities.telegram import MAX_ID, Folder, Peer
 from tg_folder.domains.interfaces.source import ISource
 from tg_folder.domains.services.policy import clean_label, compute_scope
+from tg_folder.presentors.cli.access import saved_session
 from tg_folder.presentors.cli.terminal import Console
 
 ATTEMPTS = 3
@@ -192,16 +192,8 @@ async def run_folder(
     console = console or Console()
     if not console.interactive():
         raise ToolError("auth_required", "folder works only in an interactive terminal.")
-    with owned_profile(directory) as profile:
-        source = open_source(profile)
-        try:
-            if await source.account_id() != profile.account_id:
-                raise AuthLost
-            chosen = await _choose_folder(source, profile.account_id, profile, console)
-        except SourceError as exc:
-            raise tool_error(exc) from None
-        finally:
-            await source.close()
+    async with saved_session(directory, open_source) as (profile, source):
+        chosen = await _choose_folder(source, profile.account_id, profile, console)
         if chosen is None:
             console.show("Cancelled. Nothing was changed.")
             return 1
