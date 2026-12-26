@@ -22,10 +22,12 @@ from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl
 
 import generate
 import index_scenarios
 import psutil
+from aiogram.types import BotFullInfo
 from harness import (
     BIN,
     DOCKER_PREFIX,
@@ -132,11 +134,14 @@ class StubBotApi:
             while head := await reader.readuntil(b"\r\n\r\n"):
                 request, *headers = head.decode("latin-1").split("\r\n")
                 length = next(
-                    int(line.split(":")[1])
-                    for line in headers
-                    if line.lower().startswith("content-length")
+                    (
+                        int(line.split(":")[1])
+                        for line in headers
+                        if line.lower().startswith("content-length")
+                    ),
+                    0,
                 )
-                params = json.loads(await reader.readexactly(length))
+                params = dict(parse_qsl((await reader.readexactly(length)).decode()))
                 result = await self._result(request.split()[1].rsplit("/", 1)[1], params)
                 body = json.dumps({"ok": True, "result": result}).encode()
                 writer.write(
@@ -152,15 +157,17 @@ class StubBotApi:
     async def _result(self, method: str, params: dict[str, Any]) -> Any:
         match method:
             case "getMe":
-                return {"id": 1000}
+                flags = [name for name, f in BotFullInfo.model_fields.items() if f.is_required()]
+                return dict.fromkeys(flags, False) | {"id": 1000, "is_bot": True, "first_name": "b"}
             case "getWebhookInfo":
-                return {"url": ""}
+                return {"url": "", "has_custom_certificate": False, "pending_update_count": 0}
             case "getUpdates":
-                await asyncio.sleep(params.get("timeout", 0))
+                await asyncio.sleep(int(params.get("timeout", 0)))
                 return []
             case _:
                 self.sent += 1
-                return {"message_id": self.sent}
+                chat = {"id": int(params["chat_id"]), "type": "private"}
+                return {"message_id": self.sent, "date": int(time.time()), "chat": chat}
 
 
 # --- setup -----------------------------------------------------------------------------------
