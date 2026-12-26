@@ -1,0 +1,17 @@
+# Allowlist: nothing reaches the build context unless named here.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!.python-version
+!src/**
+!tests/__init__.py
+!tests/support/**
+!fixtures/folder.json
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
+**/.env*
+**/*.session
+**/*.sqlite*

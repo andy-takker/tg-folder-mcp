@@ -1,0 +1,10 @@
+{
+  "enabledMcpjsonServers": ["tg-work"],
+  "permissions": {
+    "allow": [
+      "mcp__tg-work__tg_notify",
+      "mcp__tg-work__tg_ask",
+      "mcp__tg-work__tg_wait"
+    ]
+  }
+}

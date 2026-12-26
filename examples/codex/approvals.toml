@@ -1,0 +1,10 @@
+# Merge into the config.toml that holds [mcp_servers.tg-work], only if the agent may message you
+# without asking each time. A non-interactive run cannot ask, so without these tables Codex 0.180.0
+# refuses the two tools and nothing reaches you. tg_wait is read-only and needs no entry.
+# Downloads need the same tables for tg_download and tg_transfer.
+
+[mcp_servers.tg-work.tools.tg_notify]
+approval_mode = "approve"
+
+[mcp_servers.tg-work.tools.tg_ask]
+approval_mode = "approve"

@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "tg-work": {
+      "command": "/ABS/tg-folder/.venv/bin/tg-folder",
+      "args": [
+        "serve",
+        "--mode",
+        "live",
+        "--profile",
+        "/ABS/profiles/work/private",
+        "--downloads",
+        "/ABS/profiles/work/downloads"
+      ],
+      "cwd": "/ABS/tg-folder",
+      "instructions": false,
+      "timeout": 1860000
+    }
+  }
+}

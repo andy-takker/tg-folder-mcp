@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "tg-work": {
+      "type": "stdio",
+      "command": "/ABS/tg-folder/.venv/bin/tg-folder",
+      "args": [
+        "serve",
+        "--mode",
+        "indexed",
+        "--index",
+        "/ABS/profiles/work/index",
+        "--transfer-socket",
+        "/ABS/profiles/work/run/files.sock",
+        "--bot-socket",
+        "/ABS/profiles/work/run/bot.sock",
+        "--bot-label",
+        "PROJECT"
+      ],
+      "timeout": 1860000
+    }
+  }
+}

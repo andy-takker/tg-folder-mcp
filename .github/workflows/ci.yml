@@ -1,0 +1,68 @@
+# Synthetic data only. No secrets, no publishing, no uploaded artifacts.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.17"
+          python-version: "3.14"
+          enable-cache: false
+      - run: uv sync --locked --all-extras
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync mypy
+      - run: uv run --no-sync pytest
+      - run: uv build --out-dir "$RUNNER_TEMP/dist"
+      - name: Install the wheel without extras, run the demo and query it over MCP
+        run: |
+          uv export --locked --no-dev --all-extras --no-emit-project --no-hashes \
+            -o "$RUNNER_TEMP/constraints.txt"
+          uv venv --python 3.14 "$RUNNER_TEMP/clean"
+          uv pip install --python "$RUNNER_TEMP/clean/bin/python" \
+            --constraint "$RUNNER_TEMP/constraints.txt" "$RUNNER_TEMP"/dist/*.whl
+          cd "$RUNNER_TEMP"
+          clean/bin/python -c 'import importlib.util as u; assert u.find_spec("telethon") is None'
+          clean/bin/tg-folder demo --index "$RUNNER_TEMP/demo"
+          clean/bin/tg-folder doctor --index "$RUNNER_TEMP/demo"
+          clean/bin/python "$GITHUB_WORKSPACE/examples/ask.py" clean/bin/tg-folder \
+            "$RUNNER_TEMP/demo" API-314 | grep API-314 >/dev/null
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.17"
+          python-version: "3.14"
+          enable-cache: false
+      - run: uv sync --locked --all-extras
+      - run: docker build --check .
+      # Builds the release targets, runs the reader with --network none over a demo index,
+      # and a collector plus reader pair over a shared socket volume.
+      - run: uv run --no-sync pytest -m docker tests/test_docker.py

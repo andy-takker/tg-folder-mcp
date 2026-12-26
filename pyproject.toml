@@ -1,0 +1,96 @@
+[build-system]
+requires = ["hatchling>=1.33,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tg-folder-mcp"
+version = "0.1.0"
+description = "Local read-only MCP server for one selected Telegram folder"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "mcp>=2.4.1,<3",
+    "pydantic>=2.14,<3",
+]
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.optional-dependencies]
+telegram = ["telethon>=1.46.0,<2", "cryptg>=0.6.1,<1"]
+bot = ["httpx2>=2.18,<3"]
+
+[project.scripts]
+tg-folder = "tg_folder.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5,<3",
+    "psutil>=7.2,<8",
+    "pytest>=9.2,<10",
+    "pytest-asyncio>=1.5,<2",
+    "ruff>=0.17.8,<0.18",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tg_folder"]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src",
+    "tests",
+    "fixtures",
+    "examples",
+    "LICENSE",
+    "README.md",
+    "README.ru.md",
+    "SECURITY.md",
+    "uv.lock",
+    ".python-version",
+]
+exclude = ["**/__pycache__", "**/node_modules", "**/.DS_Store"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q --strict-markers"
+markers = [
+    "large: writes multiple gigabytes; run explicitly with -m large",
+    "docker: builds and runs container images",
+    "clients: drives locally installed MCP clients with a stub model",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+extend-exclude = ["examples/smoke_314.py"] # supplied probe, kept as received
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF", "SIM", "PTH"]
+ignore = [
+    "RUF001", "RUF002", "RUF003", # Russian text is intentional
+    "ASYNC109",                   # explicit timeout parameters are part of the contracts
+    "S603",                       # argv lists only, never a shell
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PTH", "ASYNC"]
+"bench/**" = ["S", "PTH", "ASYNC"]
+"examples/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["src/tg_folder"]
+
+[[tool.mypy.overrides]]
+module = ["telethon.*"]
+ignore_missing_imports = true
+follow_untyped_imports = false
