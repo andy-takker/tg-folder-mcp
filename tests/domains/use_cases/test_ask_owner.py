@@ -13,6 +13,7 @@ import pytest
 from tests.support.bot_api import OWNER, STRANGER, BotApiStub, Failure, pair
 from tests.support.bot_bench import A, B, Bench
 from tg_folder.adapters import ipc
+from tg_folder.adapters.bot_api import BotApi
 from tg_folder.adapters.journal import DATABASE, Store
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.domains.use_cases.ask_owner import OPERATIONS, digest
@@ -209,6 +210,16 @@ async def test_long_answer_is_cut_and_fits_the_socket(bench: Bench) -> None:
     assert reply["answer"]["text"] == "\u754c" * 4096
 
 
+async def test_unusual_updates_do_not_stop_polling(bench: Bench) -> None:
+    async with bench.run():
+        asked = await bench.ask()
+        message_id = bench.stub.sent[0]["message_id"]
+        bench.stub.push({"message": {"message_id": "?"}})
+        bench.stub.say("from the future", forward_origin={"type": "unknown"})
+        bench.stub.reply(message_id, "lone \ud800surrogate")
+        assert (await bench.wait(asked))["answer"]["text"] == "lone surrogate"
+
+
 # Senders and targets that must not count
 
 
@@ -219,7 +230,8 @@ async def test_only_a_plain_reply_of_the_owner_counts(bench: Bench) -> None:
         asked = await bench.ask("really?")
         summary, question = (message["message_id"] for message in stub.sent)
         group = {"id": -100500, "type": "group"}
-        origin = {"type": "user", "date": 1, "sender_user": {"id": OWNER}}
+        person = {"id": OWNER, "is_bot": False, "first_name": "Synthetic"}
+        origin = {"type": "user", "date": 1, "sender_user": person}
         owner_text = stub.message("mine")
         stub.reply(question, "FORGED stranger", user=STRANGER)
         stub.reply(
@@ -235,12 +247,12 @@ async def test_only_a_plain_reply_of_the_owner_counts(bench: Bench) -> None:
             chat=group,
             reply_to_message={**stub.quoted(question), "chat": group},
         )
-        stub.reply(question, "FORGED bot", **{"from": {"id": OWNER, "is_bot": True}})
+        stub.reply(question, "FORGED bot", **{"from": {**person, "is_bot": True}})
         stub.reply(question, "FORGED channel", sender_chat={"id": -1, "type": "channel"})
         stub.reply(question, "FORGED forward", forward_origin=origin)
         stub.reply(question, "FORGED old forward", forward_date=1)
         stub.reply(question, "FORGED edit", edit_date=2)
-        stub.reply(question, "FORGED inline", via_bot={"id": 9, "is_bot": True})
+        stub.reply(question, "FORGED inline", via_bot={**person, "id": 9, "is_bot": True})
         stub.reply(summary, "FORGED to the summary")
         stub.reply(question + 1000, "FORGED unknown message")
         stub.reply(
@@ -379,11 +391,13 @@ async def test_restart_between_storing_and_confirming_an_update(bench: Bench) ->
         asked = await bench.ask()
     update_id = bench.stub.reply(bench.stub.sent[0]["message_id"], "yes")
     # The update is committed, then the process dies before the next getUpdates.
+    async with BotApi(bench.stub.token, base_url=bench.stub.url) as client:
+        updates = await client.get_updates(None, wait_s=0)
     store = Store(bench.state)
     binding = store.binding()
     answered = store.apply(
         bench.stub.bot_id,
-        digest(bench.stub._updates, bench.stub.bot_id, binding),
+        digest(updates, bench.stub.bot_id, binding),
         int(bench.now),
     )
     store.close()

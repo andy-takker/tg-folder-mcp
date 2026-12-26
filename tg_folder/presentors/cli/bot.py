@@ -24,6 +24,7 @@ from tg_folder.adapters.storage.private_files import (
 )
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.presentors.cli.terminal import Console
+from tg_folder.runtime import stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.adapters.bot_api import BotApi
@@ -40,6 +41,7 @@ class Environment:
     clock: Callable[[], float] = time.time
     monotonic: Callable[[], float] = time.monotonic
     console: Console = field(default_factory=Console)
+    next_steps: bool = True  # `setup` does them itself
 
 
 class Refused(Exception):
@@ -76,6 +78,7 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
             case "init":
                 return asyncio.run(_init(args.state, args.rebind, env))
             case "run":
+                stop_with_supervisor()
                 importlib.import_module("tg_folder.adapters.bot_api")  # needs the extra
                 return asyncio.run(_run(args.state, args.socket, env))
             case _:
@@ -90,9 +93,9 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
     except (Refused, UnsafePath) as exc:
         _report(str(exc))
     except ModuleNotFoundError as exc:
-        if exc.name != "httpx2":
+        if exc.name != "aiogram":
             raise
-        _report("httpx2 is missing; install the `bot` extra, for example `uv sync --extra bot`")
+        _report("aiogram is missing; install the `bot` extra, for example `uv sync --extra bot`")
     except sqlite3.Error, OSError:
         _report("io_error: the state directory or the socket cannot be used")
     except Exception as exc:  # a traceback could quote private data
@@ -101,9 +104,9 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
 
 
 def _client(token: str, env: Environment) -> BotApi:
-    from tg_folder.adapters.bot_api import BASE_URL, BotApi
+    from tg_folder.adapters.bot_api import BotApi
 
-    return BotApi(token, base_url=env.base_url or BASE_URL)
+    return BotApi(token, base_url=env.base_url)
 
 
 # bot run
@@ -213,17 +216,19 @@ async def _init(state: Path, rebind: bool, env: Environment) -> int:
             store.bind(bot_id, owner, owner, int(env.clock()))
         finally:
             store.close()
-    console.show("Paired. Start `tg-folder bot run`.")
-    console.show(f'To hide this dialog from the reader, add "user:{bot_id}" to "excluded".')
+    console.show("Paired.")
+    if env.next_steps:
+        console.show("Start `tg-folder bot run`.")
+        console.show(f'To hide this dialog from the reader, add "user:{bot_id}" to "excluded".')
     return 0
 
 
 async def _pair(client: BotApi, store: journal.Store, bot_id: int, env: Environment) -> int:
     """Wait for `/start CODE` in a private chat. Returns the user ID, which is also the chat ID."""
     from tg_folder.domains.entities import bot as api
-    from tg_folder.domains.use_cases.ask_owner import digest, private_text
+    from tg_folder.domains.use_cases.ask_owner import digest
 
-    async def receive(wait_s: int) -> list[dict[str, Any]]:
+    async def receive(wait_s: int) -> list[api.Update]:
         now = int(env.clock())
         updates = await client.get_updates(store.next_offset(bot_id, now), wait_s=wait_s)
         # The previous owner may still answer until the new one is confirmed.
@@ -250,14 +255,11 @@ async def _pair(client: BotApi, store: journal.Store, bot_id: int, env: Environm
         if env.monotonic() >= deadline:
             break
         for update in updates:
-            typed = private_text(update.get("message"))
-            if typed is None:
-                continue
-            command, _, received = typed[1].strip().partition(" ")
+            command, _, received = update.text.strip().partition(" ")
             if command != "/start" or not received:
                 continue  # Telegram sends a bare /start when a chat is opened
             if hmac.compare_digest(received.strip().encode("utf-8", "replace"), code.encode()):
-                return typed[0]
+                return update.sender_id
             wrong += 1
             if wrong >= MAX_WRONG_CODES:
                 raise Refused("too many wrong codes; run `bot init` again")

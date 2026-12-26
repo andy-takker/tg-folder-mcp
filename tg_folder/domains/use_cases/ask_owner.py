@@ -53,52 +53,18 @@ class _Ask(AskArgs):
     label: Label
 
 
-def private_text(message: Any) -> tuple[int, str] | None:
-    """Sender and text of a message a person typed in a private chat with the bot."""
-    if not isinstance(message, dict):
-        return None
-    sender, chat, text = message.get("from"), message.get("chat"), message.get("text")
-    if not isinstance(sender, dict) or not isinstance(chat, dict) or not isinstance(text, str):
-        return None
-    if sender.get("is_bot") is not False or chat.get("type") != "private":
-        return None
-    if not isinstance(sender.get("id"), int) or chat.get("id") != sender["id"]:
-        return None
-    if message.keys() & {"sender_chat", "via_bot", "edit_date", "is_automatic_forward"}:
-        return None
-    if any(key.startswith("forward_") for key in message):
-        return None
-    return sender["id"], text
-
-
-def owner_reply(message: Any, binding: Binding) -> Reply | None:
-    """The message as a reply of the bound owner to this bot, or None."""
-    typed = private_text(message)
-    if typed is None or typed[0] != binding.user_id or message["chat"]["id"] != binding.chat_id:
-        return None
-    target = message.get("reply_to_message")
-    if not isinstance(target, dict):
-        return None
-    author, chat, message_id = target.get("from"), target.get("chat"), target.get("message_id")
-    if not isinstance(author, dict) or author.get("id") != binding.bot_id:
-        return None
-    if not isinstance(chat, dict) or chat.get("id") != binding.chat_id:
-        return None
-    text, date = cut(clean_text(typed[1]), MAX_ANSWER), message.get("date")
-    if not isinstance(message_id, int) or not isinstance(date, int) or not text:
-        return None
-    return Reply(message_id, text, date)
-
-
 def digest(
-    updates: Iterable[dict[str, Any]], bot_id: int, binding: Binding | None
+    updates: Iterable[api.Update], bot_id: int, binding: Binding | None
 ) -> list[tuple[int, Reply | None]]:
-    """Reduce updates to what may be stored. Everything else loses its text here."""
-    mine = binding if binding is not None and binding.bot_id == bot_id else None
-    return [
-        (update["update_id"], owner_reply(update.get("message"), mine) if mine else None)
-        for update in updates
-    ]
+    """Reduce updates to replies of the bound owner. Everything else loses its text here."""
+    owner = binding.user_id if binding is not None and binding.bot_id == bot_id else None
+    result: list[tuple[int, Reply | None]] = []
+    for update in updates:
+        reply, text = None, cut(clean_text(update.text), MAX_ANSWER)
+        if text and update.sender_id == owner and update.reply_to is not None:
+            reply = Reply(update.reply_to, text, update.date)
+        result.append((update.update_id, reply))
+    return result
 
 
 def _compose(label: str, text: str, options: list[str] | None = None) -> str:
@@ -402,6 +368,8 @@ class Broker:
             group.create_task(self._sweep())
 
     async def _poll(self) -> None:
+        # Not aiogram's Dispatcher: it confirms updates before the journal has them, and hides
+        # conflicts, revoked tokens and failed handlers behind its own endless retries.
         failures = 0
         verify = not self._checked
         while True:

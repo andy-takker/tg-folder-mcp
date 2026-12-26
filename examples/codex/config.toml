@@ -1,20 +1,11 @@
 # Merge into ~/.codex/config.toml (or .codex/config.toml of a trusted project).
-# Replace every /ABS prefix with an absolute path outside your worktrees. No tokens here.
-# PROJECT is a short name that starts every bot message.
-# Drop --bot-socket or --transfer-socket with its path when you do not run that process.
+# Replace the /ABS paths and `work`, the name given to `tg-folder setup`. No tokens here.
 # https://developers.openai.com/codex/mcp
 
 [mcp_servers.tg-work]
-command = "/ABS/tg-folder/.venv/bin/tg-folder"
-args = [
-    "serve",
-    "--mode", "indexed",
-    "--index", "/ABS/profiles/work/index",
-    "--transfer-socket", "/ABS/profiles/work/run/files.sock",
-    "--bot-socket", "/ABS/profiles/work/run/bot.sock",
-    "--bot-label", "PROJECT",
-]
-cwd = "/ABS/tg-folder"
+command = "/ABS/bin/tg-folder"
+args = ["serve", "work"]
+cwd = "/ABS/home"
 # Seconds. tg_wait may wait up to 1800, far beyond the default: 300 as observed in Codex 0.180.0
 # (its documentation says 60). Approvals for the bot tools are in approvals.toml.
 tool_timeout_sec = 1860

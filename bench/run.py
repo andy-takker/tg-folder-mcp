@@ -715,7 +715,7 @@ def cpu_model() -> str:
 
 def environment() -> dict[str, Any]:
     versions = {"python": platform.python_version(), "sqlite": sqlite3.sqlite_version}
-    for package in ("tg-folder-mcp", "mcp", "pydantic", "telethon", "httpx2", "psutil"):
+    for package in ("tg-folder-mcp", "mcp", "pydantic", "telethon", "aiogram", "psutil"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:

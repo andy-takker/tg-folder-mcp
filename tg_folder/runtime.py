@@ -3,12 +3,30 @@
 The released CLI always uses the defaults. Tests start the same CLI with another Runtime.
 """
 
+import os
+import signal
+import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from tg_folder.domains.entities.profile import Profile
 from tg_folder.domains.interfaces.source import ISource
+
+SUPERVISED = "TG_FOLDER_SUPERVISED"
+
+
+def stop_with_supervisor() -> None:
+    """Under `start`, stdin is a pipe that ends when `start` dies, even from SIGKILL."""
+
+    def watch() -> None:
+        while os.read(0, 1):
+            pass
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    if os.environ.get(SUPERVISED):
+        threading.Thread(target=watch, daemon=True).start()
 
 
 def _telethon(profile: Profile) -> ISource:
@@ -24,3 +42,6 @@ class Runtime:
     # Seconds between message requests of `sync`. With one second the real Telegram answered about
     # the ninth request with FloodWait, which also stops file downloads of the same session.
     sync_interval: float = 2.0
+    # How `start` runs the other commands. -P: a directory with our name in the current one must
+    # not replace the installed package.
+    command: tuple[str, ...] = (sys.executable, "-P", "-m", "tg_folder")

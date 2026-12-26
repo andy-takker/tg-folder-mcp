@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from tg_folder.adapters import ipc
-from tg_folder.adapters.storage.profile import load_profile, lock_profile
+from tg_folder.adapters.storage.profile import owned_profile
 from tg_folder.domains.entities.download import Limits
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.domains.interfaces.backend import IBackend
@@ -83,8 +83,7 @@ async def run_serve(options: ServeOptions, runtime: Runtime) -> int:
     async with contextlib.AsyncExitStack() as stack:
         if options.mode == "live":
             assert options.profile is not None  # noqa: S101 - guaranteed by the CLI
-            profile = load_profile(options.profile)
-            stack.enter_context(lock_profile(profile.path))
+            profile = stack.enter_context(owned_profile(options.profile))
             source = runtime.open_source(profile)
             from tg_folder.adapters.telegram.live_backend import LiveBackend
 

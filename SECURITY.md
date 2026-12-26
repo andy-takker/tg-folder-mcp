@@ -27,18 +27,18 @@ The local sockets accept only processes of the same OS user. If you split users,
 
 ## Secrets
 
-Secrets are typed into `tg-folder init` and `tg-folder bot init` in a terminal. They are never accepted as arguments, read from `.env`, or requested through MCP. Do not paste them into a chat with an agent.
+Secrets are typed into `tg-folder setup` (or `init` and `bot init`) in a terminal. They are never accepted as arguments, read from `.env`, or requested through MCP. Do not paste them into a chat with an agent.
 
-- **Session exposed?** Telegram → Settings → Devices → end the session. Then delete the profile directory and run `init` again.
-- **Bot token exposed?** `/revoke` in @BotFather, then delete the state directory and run `bot init` again.
-- **Lost control of what was indexed?** Stop `sync`, run `purge`, remove the chat from the folder. Fragments already sent to a model provider cannot be recalled.
+- **Session exposed?** Telegram → Settings → Devices → end the session. Then run `tg-folder setup NAME --sign-in-again`.
+- **Bot token exposed?** `/revoke` in @BotFather, then run `tg-folder setup NAME --pair-again`.
+- **Lost control of what was indexed?** Stop `start`, run `purge`, remove the chat from the folder. Fragments already sent to a model provider cannot be recalled.
 
 ## Network
 
 | Process | Connects to |
 |---|---|
-| `serve --mode indexed` | nothing |
-| `serve --mode live`, `sync`, `init` | Telegram (MTProto) |
+| `serve NAME`, `serve --mode indexed` | nothing |
+| `serve --mode live`, `sync`, `init`, `folder` | Telegram (MTProto) |
 | `bot init`, `bot run` | `api.telegram.org` |
 
 ## Reporting

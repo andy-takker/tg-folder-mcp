@@ -98,14 +98,14 @@ class Session:
 
 
 def _example(path: str, stack: Stack) -> str:
-    """A shipped example with only its /ABS placeholders replaced."""
+    """A shipped example with only its paths and the instance name replaced."""
     text = (REPO / "examples" / path).read_text()
     program = Path(sys.executable).with_name("tg-folder")
     assert program.is_file()
     for old, new in [
-        ("/ABS/tg-folder/.venv/bin/tg-folder", program),
-        ("/ABS/profiles/work", stack.root),
-        ('"/ABS/tg-folder"', f'"{REPO}"'),
+        ("/ABS/bin/tg-folder", program),
+        ('"/ABS/home"', f'"{REPO}"'),
+        ('"work"', f'"{stack.root.name}"'),
     ]:
         text = text.replace(old, str(new))
     return text
@@ -115,7 +115,7 @@ def _omp(session: Session, stack: Stack, model: ModelStub, setup: Setup) -> None
     agent = session.root / "agent"
     agent.mkdir()
     (session.project / ".omp").mkdir()
-    (session.project / ".omp" / "mcp.json").write_text(_example("omp/indexed-bot.json", stack))
+    (session.project / ".omp" / "mcp.json").write_text(_example("omp/indexed.json", stack))
     provider = {
         "baseUrl": model.url,
         "apiKey": FAKE_KEY,
@@ -240,6 +240,9 @@ async def client_session(
     home = root / "home"
     home.mkdir(parents=True)
     (root / "tmp").mkdir()
+    # Clients pass HOME to their servers but drop unknown variables such as TG_FOLDER_HOME.
+    (home / ".local/share").mkdir(parents=True)
+    (home / ".local/share/tg-folder").symlink_to(stack.root.parent)
     env = {
         "HOME": str(home),
         "PATH": SYSTEM_PATH,
@@ -286,7 +289,7 @@ def servers(stack: Stack) -> int:
             argv = process.cmdline()
         except psutil.Error, OSError:
             continue
-        count += "serve" in argv and str(stack.index) in argv
+        count += "serve" in argv and stack.root.name in argv
     return count
 
 

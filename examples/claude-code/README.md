@@ -1,10 +1,8 @@
 # Claude Code
 
-Merge the `tg-work` entry of [mcp.json](mcp.json) into `.mcp.json` of your project (do not commit
-the real paths), or pass the object to `claude mcp add-json tg-work '…'`. Replace every `/ABS`
-prefix with an absolute path outside your worktrees. Never put tokens or session data here.
-
-Replace `PROJECT` with a short project name, it starts every bot message. Drop `--bot-socket` with its label or `--transfer-socket` with its path when you do not run that process.
+`tg-folder setup work` prints this entry with your paths. Merge it into `.mcp.json` of your project
+(do not commit the real paths), or pass the object to `claude mcp add-json tg-work '…'`. `work` is
+the name of the instance. Never put tokens or session data here.
 
 `timeout` is in milliseconds and caps a whole tool call. `tg_wait` may wait up to 1800 seconds, so
 the example allows 1860. Without a per-server `timeout`, Claude Code fails a stdio tool call that

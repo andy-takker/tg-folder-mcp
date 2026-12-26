@@ -12,6 +12,17 @@ class Binding:
 
 
 @dataclass(frozen=True, slots=True)
+class Update:
+    """A text that a person typed in a private chat with the bot, or only the ID of the update."""
+
+    update_id: int
+    sender_id: int = 0  # also the ID of the chat
+    text: str = ""
+    date: int = 0  # when Telegram received it
+    reply_to: int | None = None  # only a message of this bot
+
+
+@dataclass(frozen=True, slots=True)
 class Reply:
     """A message of the owner that answers one message of the bot."""
 
@@ -41,7 +52,7 @@ class Notification:
 
 def cut(text: str, units: int) -> str:
     """Limit the length in UTF-16 units, which is how Telegram counts characters."""
-    return text.encode("utf-16-le")[: units * 2].decode("utf-16-le", "ignore")
+    return text.encode("utf-16-le", "ignore")[: units * 2].decode("utf-16-le", "ignore")
 
 
 POLL_LIMIT = 50

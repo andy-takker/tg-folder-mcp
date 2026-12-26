@@ -4,12 +4,19 @@ import asyncio
 import contextlib
 import re
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from telethon import errors
 
-from tg_folder.adapters.storage.private_files import UnsafePath, make_private_dir, write_private
+from tg_folder.adapters.index.maintenance import purge
+from tg_folder.adapters.index.writer import DATABASE
+from tg_folder.adapters.storage.private_files import (
+    UnsafePath,
+    make_private_dir,
+    write_private,
+)
 from tg_folder.adapters.storage.profile import (
     CONFIG,
     LOCK,
@@ -17,12 +24,15 @@ from tg_folder.adapters.storage.profile import (
     load_profile,
     lock_profile,
     new_profile_id,
+    owned_profile,
+    save_config,
     save_profile,
 )
 from tg_folder.adapters.telegram.source import TelethonSource, new_client, telegram_errors
 from tg_folder.domains.entities.errors import AuthLost, SourceError, ToolError, tool_error
 from tg_folder.domains.entities.profile import Profile, Secret
 from tg_folder.domains.entities.telegram import MAX_ID, Folder, Peer
+from tg_folder.domains.interfaces.source import ISource
 from tg_folder.domains.services.policy import clean_label, compute_scope
 from tg_folder.presentors.cli.terminal import Console
 
@@ -74,10 +84,15 @@ async def run_init(
     directory: Path,
     *,
     force: bool,
+    index: Path | None = None,
+    ask_exclusions: bool = True,
     console: Console | None = None,
     client_factory: Callable[[int, str], Any] = new_client,
 ) -> int:
-    """Return 0 after saving a profile and 1 when the operator declines. Failures raise."""
+    """Return 0 after saving a profile and 1 when the operator declines. Failures raise.
+
+    `index` is deleted when it belongs to another account or folder than the new profile.
+    """
     console = console or Console()
     if not console.interactive():
         raise ToolError("auth_required", "init works only in an interactive terminal.")
@@ -95,7 +110,7 @@ async def run_init(
                 raise ToolError(
                     "invalid_argument", "This profile already exists. Use --force to replace it."
                 )
-            saved = await _sign_in_and_save(path, console, client_factory)
+            saved = await _sign_in_and_save(path, index, console, client_factory, ask_exclusions)
     finally:
         if created and not saved:
             (path / LOCK).unlink(missing_ok=True)
@@ -112,7 +127,11 @@ async def run_init(
 
 
 async def _sign_in_and_save(
-    path: Path, console: Console, client_factory: Callable[[int, str], Any]
+    path: Path,
+    index: Path | None,
+    console: Console,
+    client_factory: Callable[[int, str], Any],
+    ask_exclusions: bool,
 ) -> bool:
     api_id = int(_valid(console, "API ID (from https://my.telegram.org): ", r"[1-9][0-9]{0,9}"))
     api_hash = _valid(console, "API hash: ", r"[0-9a-fA-F]{32}").lower()
@@ -128,7 +147,11 @@ async def _sign_in_and_save(
         chosen = await _choose_folder(source, account, previous, console)
         if chosen is None:
             return False
-        excluded = _ask_exclusions(console, previous.excluded if previous else frozenset())
+        excluded = previous.excluded if previous else frozenset()
+        if ask_exclusions:
+            excluded = _ask_exclusions(console, excluded)
+        if index and (previous is None or previous.folder_id != chosen):
+            drop_index(index)
         profile = Profile(
             path,
             previous.profile_id if previous else new_profile_id(),
@@ -150,6 +173,48 @@ async def _sign_in_and_save(
         await source.close()
         with contextlib.suppress(Exception):
             await client.disconnect()
+
+
+def drop_index(index: Path) -> None:
+    """An index never changes its folder."""
+    if (index / DATABASE).exists():
+        purge(index)
+
+
+async def run_folder(
+    directory: Path,
+    index: Path,
+    *,
+    open_source: Callable[[Profile], ISource],
+    console: Console | None = None,
+) -> int:
+    """Select another folder with the saved session. Returns 1 when the operator declines."""
+    console = console or Console()
+    if not console.interactive():
+        raise ToolError("auth_required", "folder works only in an interactive terminal.")
+    with owned_profile(directory) as profile:
+        source = open_source(profile)
+        try:
+            if await source.account_id() != profile.account_id:
+                raise AuthLost
+            chosen = await _choose_folder(source, profile.account_id, profile, console)
+        except SourceError as exc:
+            raise tool_error(exc) from None
+        finally:
+            await source.close()
+        if chosen is None:
+            console.show("Cancelled. Nothing was changed.")
+            return 1
+        if chosen == profile.folder_id:
+            console.show("This folder is already selected. Nothing was changed.")
+            return 0
+        # First the texts of the old folder, so that an interruption never leaves them readable
+        # under the new one.
+        drop_index(index)
+        save_config(replace(profile, folder_id=chosen))
+    console.show("The folder is changed and the index of the old one is deleted.")
+    console.show("Run `tg-folder start` again and restart the server in your MCP client.")
+    return 0
 
 
 def _explained(exc: SourceError) -> ToolError:
@@ -218,7 +283,7 @@ async def _check_password(client: Any, console: Console) -> None:
 
 
 async def _choose_folder(
-    source: TelethonSource,
+    source: ISource,
     account: int,
     previous: Profile | None,
     console: Console,
@@ -246,7 +311,7 @@ async def _choose_folder(
 
 
 async def _show_composition(
-    source: TelethonSource,
+    source: ISource,
     account: int,
     folder_id: int,
     previous: Profile | None,

@@ -62,7 +62,17 @@ def run() -> int:
             raise SystemExit("the synthetic source refuses real profiles")
         return FakeSource(fake.world)
 
-    return main(sys.argv[1:], Runtime(open_source=open_source, clock=fake.clock, sync_interval=0.0))
+    if sys.argv[1:2] == ["bot"]:
+        from .fake_bot_main import main as bot_main
+
+        return bot_main()
+    runtime = Runtime(
+        open_source=open_source,
+        clock=fake.clock,
+        sync_interval=0.0,
+        command=(sys.executable, "-m", "tests.support.fake_main"),
+    )
+    return main(sys.argv[1:], runtime)
 
 
 if __name__ == "__main__":

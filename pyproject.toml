@@ -23,7 +23,7 @@ classifiers = [
 
 [project.optional-dependencies]
 telegram = ["telethon>=1.46.0,<2", "cryptg>=0.6.1,<1"]
-bot = ["httpx2>=2.18,<3"]
+bot = ["aiogram>=3.34,<4"]
 
 [project.scripts]
 tg-folder = "tg_folder.presentors.cli.app:main"
@@ -115,3 +115,7 @@ name = "Adapters do not know presentors"
 type = "forbidden"
 source_modules = ["tg_folder.adapters"]
 forbidden_modules = ["tg_folder.presentors", "tg_folder.runtime"]
+
+[tool.uv]
+# Without this uv rebuilds only after a change of pyproject.toml, so a cached build stays old.
+cache-keys = [{ file = "pyproject.toml" }, { file = "tg_folder/**/*.py" }]

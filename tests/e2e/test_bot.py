@@ -171,7 +171,8 @@ async def test_only_the_owner_reply_counts(bots: BotStack) -> None:
         target = question["message_id"]
         bots.api.reply(target, "чужой", user=STRANGER)
         bots.api.reply(target, "из группы", chat={"id": -100, "type": "group"})
-        bots.api.reply(target, "переслано", forward_origin={"type": "hidden_user"})
+        origin = {"type": "hidden_user", "date": 1, "sender_user_name": "Synthetic"}
+        bots.api.reply(target, "переслано", forward_origin=origin)
         bots.api.reply(note["message_id"], "ответ на сводку")
         last = bots.api.say("да")
         await asyncio.to_thread(bots.api.wait_confirmed, last)

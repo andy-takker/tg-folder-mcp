@@ -40,67 +40,45 @@ DEMO="$(mktemp -d)"
 uv run --no-sync python examples/ask.py "$BIN" "$DEMO" API-314
 ```
 
-Then try it in your own client with one of the [example configurations](#connect-a-client).
+Then try it in your own client: take one of the [example configurations](#connect-a-client) and replace its arguments with `serve --mode indexed --index DIR`, where `DIR` is the path that `echo "$DEMO"` prints.
 
 ## Connect your folder
 
-Run these yourself in a normal terminal, not through an agent. You need an API ID and hash from <https://my.telegram.org>.
+Run these yourself in a normal terminal, not through an agent. You need an API ID and hash from <https://my.telegram.org> and, for questions, a bot token from @BotFather. `work` is a name you choose.
 
 ```sh
-P="$HOME/.local/share/tg-folder/work"
-"$BIN" init --profile "$P/private"
-"$BIN" doctor --profile "$P/private"
+uv tool install --python 3.14 ".[telegram,bot]"
+tg-folder setup work
+tg-folder start work
 ```
 
-`init` asks for the login code and 2FA password with hidden input, lists your folders with their IDs, and saves your choice. The folder must list its chats explicitly. Folders built from rules such as "all groups" or "unread" are refused.
+`setup` signs in with hidden input, lists your folders, pairs the bot if you want one, and prints the entry for your MCP client. It is safe to repeat. The folder must list its chats explicitly. Folders built from rules such as "all groups" or "unread" are refused.
 
-### Live or indexed
+`start` runs everything the server needs: the collector that updates the index, file downloads and the bot. Keep it running. Ctrl+C stops all of it. Without it, search works for up to 15 minutes and then refuses.
 
-| | `live` | `indexed` |
-|---|---|---|
-| Start | `serve --mode live --profile "$P/private"` | `sync` in a terminal, then `serve --mode indexed --index "$P/index"` |
-| Who holds the Telegram session | the MCP process | only `sync` |
-| Stored on disk | the session, no messages | message text of the last 14 days |
-| Several agents at once | one process per session | any number of readers |
-| When Telegram is unreachable | an error | answers for up to 15 minutes, then refuses |
+### Change something
 
-`indexed` is the better choice for an agent that has a shell.
+| What | How |
+|---|---|
+| Another Telegram folder | Stop `start`, run `tg-folder folder work`. No new sign-in. The index of the old folder is deleted |
+| Update interval, history, file limits, bot label, switching files or the bot off | `tg-folder settings work` prints the values and the path of `settings.toml`. Edit the file |
+| Another account or a lost session | `tg-folder setup work --sign-in-again` |
+| Another bot or owner | `tg-folder setup work --pair-again` |
+| A second folder at the same time | `tg-folder setup NAME` with another name, a session and a bot of its own |
 
-```sh
-"$BIN" sync --profile "$P/private" --index "$P/index" --watch 300
-```
+After a change, restart `tg-folder start` and the server in your MCP client.
 
-To switch modes, stop the current owner of the session, change the arguments in the client configuration, and reconnect. The server never switches by itself.
+Everything of one instance is in `~/.local/share/tg-folder/NAME`. Set `TG_FOLDER_HOME` to use another place. `setup` adds it to the entry it prints; the client needs it too.
 
-### File downloads
+### Files and questions
 
-Off by default. Nothing is ever downloaded automatically, and the index never records that a message had an attachment.
+Files are downloaded only on request of the agent, never automatically. The index does not even record that a message had an attachment.
 
-- live: add `--downloads "$P/downloads"` to `serve`.
-- indexed: the collector downloads, the reader only asks it through a local socket.
+For questions the agent calls `tg_ask`, gets a `request_id` at once, and calls `tg_wait` when it has nothing else to do. You answer with **Reply** to the question in Telegram, with the number of an option or your own text. The answer survives a restart of the client or the server. MCP has no way to wake up an agent that has already finished its turn: in that case ask it to check the answer.
 
-```sh
-mkdir -p -m 700 "$P/run"
-"$BIN" sync --profile "$P/private" --index "$P/index" --watch 300 \
-  --downloads "$P/downloads" --transfer-socket "$P/run/files.sock"
-```
+### Separate commands
 
-Add `--transfer-socket "$P/run/files.sock"` to `serve`. Defaults: 4 GiB per file, 8 GiB for the directory, 512 MiB of disk space kept free.
-
-### Questions to the owner through your bot
-
-Off by default. Create a bot with @BotFather, then:
-
-```sh
-uv sync --python 3.14 --locked --no-dev --extra telegram --extra bot
-mkdir -p -m 700 "$P/run"
-"$BIN" bot init --state "$P/bot"
-"$BIN" bot run --state "$P/bot" --socket "$P/run/bot.sock"
-```
-
-Add `--bot-socket "$P/run/bot.sock" --bot-label my-project` to `serve`. The label starts every message, so you can tell projects apart. One `bot run` process serves all your projects and clients.
-
-The agent calls `tg_ask`, gets a `request_id` at once, and calls `tg_wait` when it has nothing else to do. You answer with **Reply** to the question in Telegram. The answer survives a restart of the client or the server. MCP has no way to wake up an agent that has already finished its turn: in that case ask it to check the answer.
+`start` runs `sync --watch` and `bot run`, which you can also start yourself, for example in [containers](docs/DOCKER.md) or under another OS user. `serve --mode live --profile DIR` asks Telegram on every call and stores no messages, but only one process can use the session. See `tg-folder COMMAND --help`.
 
 ## Connect a client
 
@@ -110,7 +88,7 @@ The agent calls `tg_ask`, gets a `request_id` at once, and calls `tg_wait` when 
 | Claude Code | [examples/claude-code/mcp.json](examples/claude-code/mcp.json) | 30 minutes |
 | Codex | [examples/codex/config.toml](examples/codex/config.toml) | 5 minutes in 0.180.0, 60 seconds in its documentation |
 
-The examples raise the limit to 1860 seconds so that `tg_wait` can wait up to 30 minutes. Replace the `/ABS/...` paths. Never put a token in a client configuration.
+The examples raise the limit to 1860 seconds so that `tg_wait` can wait up to 30 minutes. `tg-folder setup` prints the entry with your paths. Never put a token in a client configuration.
 
 `tg_ask`, `tg_notify` and downloads act outside your machine or write files, so a client may ask you to approve them. Claude Code and Codex refuse them in non-interactive runs until you allow them; the examples show how.
 
@@ -132,10 +110,10 @@ Answers say how fresh and how complete they are. An empty answer with `partial: 
 ## Clean up
 
 ```sh
-"$BIN" purge --index "$P/index"
+tg-folder purge --index ~/.local/share/tg-folder/work/index
 ```
 
-Stop `sync` and `serve` first. To revoke access, end the session in Telegram under Settings → Devices, then delete `$P/private`. To revoke the bot, use `/revoke` in @BotFather and delete `$P/bot`.
+Stop `start` and the MCP client first. To revoke access, end the session in Telegram under Settings → Devices, then delete `private` in the directory of the instance. To revoke the bot, use `/revoke` in @BotFather and delete `bot` there.
 
 ## Docker
 
@@ -143,9 +121,11 @@ Optional. The images run the same command. See [docs/DOCKER.md](docs/DOCKER.md).
 
 ## Development
 
+The package has three layers: `tg_folder/domains` holds the rules and use cases, `tg_folder/adapters` works with Telegram, SQLite, files and sockets, `tg_folder/presentors` is the MCP server and the command line. import-linter checks that imports point inwards.
+
 ```sh
-uv sync --locked --all-extras
-uv run ruff check . && uv run mypy && uv run pytest
+make develop
+make lint-ci test-ci
 ```
 
 Tests use synthetic data only. The design is described in [docs/PLAN.md](docs/PLAN.md), acceptance results in [docs/RESULTS.md](docs/RESULTS.md), measurements in [bench/README.md](bench/README.md).

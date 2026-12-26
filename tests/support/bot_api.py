@@ -28,11 +28,33 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl
 
 from tg_folder.adapters import journal
 
 OWNER = 5001
 STRANGER = 6002
+_REASONS = {
+    400: "Bad Request: chat not found",
+    401: "Unauthorized",
+    403: "Forbidden: bot was blocked by the user",
+    404: "Not Found",
+    409: "Conflict: terminated by other getUpdates request",
+    429: "Too Many Requests: retry later",
+    500: "Internal Server Error",
+}
+
+
+def _refusal(status: int, **extra: Any) -> tuple[int, dict[str, Any]]:
+    body = {"ok": False, "error_code": status, "description": _REASONS.get(status, "Error")}
+    return status, body | extra
+
+
+def _decode(body: str) -> dict[str, Any]:
+    """aiogram sends a form; everything but plain strings is encoded as JSON."""
+    fields = parse_qsl(body, keep_blank_values=True, strict_parsing=bool(body))
+    plain = {"text", "parse_mode"}
+    return {name: value if name in plain else json.loads(value) for name, value in fields}
 
 
 @dataclass(frozen=True)
@@ -41,6 +63,7 @@ class Failure:
     retry_after: int | None = None
     lost: bool = False
     delay: float = 0
+    body: str | None = None  # sent as it is instead of the usual JSON
 
 
 class _HttpServer(ThreadingHTTPServer):
@@ -59,13 +82,13 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self) -> None:
-        params = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        answer = self.server.stub._respond(self.path, params)
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        answer = self.server.stub._respond(self.path, _decode(body))
         if answer is None:
             self.close_connection = True
             return
         status, body = answer
-        data = json.dumps(body).encode()
+        data = (body if isinstance(body, str) else json.dumps(body)).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -145,7 +168,7 @@ class BotApiStub:
             "message_id": number,
             "date": int(self.clock()),
             "from": {"id": user, "is_bot": False, "first_name": "Synthetic"},
-            "chat": {"id": user, "type": "private"},
+            "chat": {"id": user, "type": "private", "first_name": "Synthetic"},
             "text": text,
             **extra,
         }
@@ -159,8 +182,18 @@ class BotApiStub:
         """`reply_to_message` pointing at a message of this bot."""
         return {
             "message_id": message_id,
-            "from": {"id": self.bot_id, "is_bot": True},
-            "chat": {"id": user, "type": "private"},
+            "date": int(self.clock()),
+            "from": self._me(),
+            "chat": {"id": user, "type": "private", "first_name": "Synthetic"},
+            "text": "synthetic question",
+        }
+
+    def _me(self) -> dict[str, Any]:
+        return {
+            "id": self.bot_id,
+            "is_bot": True,
+            "first_name": "Synthetic bot",
+            "username": "synthetic_bot",
         }
 
     def reply(self, message_id: int, text: str, *, user: int = OWNER, **extra: Any) -> int:
@@ -187,21 +220,24 @@ class BotApiStub:
 
     # Protocol
 
-    def _respond(self, path: str, params: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
+    def _respond(
+        self, path: str, params: dict[str, Any]
+    ) -> tuple[int, dict[str, Any] | str] | None:
         prefix, _, method = path.rpartition("/")
         if prefix != f"/bot{self.token}":
-            return 401, {"ok": False, "error_code": 401, "description": "Unauthorized"}
+            return _refusal(401)
         with self._changed:
             self.calls.append((method, params))
             self._changed.notify_all()
             queue = self._failures[method]
             failure = queue.popleft() if queue else Failure()
         time.sleep(failure.delay)
+        if failure.body is not None:
+            return failure.status, failure.body
         if failure.status != 200:
-            body: dict[str, Any] = {"ok": False, "error_code": failure.status}
-            if failure.retry_after is not None:
-                body["parameters"] = {"retry_after": failure.retry_after}
-            return failure.status, body
+            if failure.retry_after is None:
+                return _refusal(failure.status)
+            return _refusal(failure.status, parameters={"retry_after": failure.retry_after})
         answer = self._perform(method, params)
         return None if failure.lost else answer
 
@@ -209,19 +245,37 @@ class BotApiStub:
         result: Any
         match method:
             case "getMe":
-                result = {"id": self.bot_id, "is_bot": True, "first_name": "Synthetic"}
+                result = {
+                    **self._me(),
+                    "can_join_groups": False,
+                    "can_read_all_group_messages": False,
+                    "supports_guest_queries": False,
+                    "supports_inline_queries": False,
+                    "needs_inline_query_location": False,
+                    "can_connect_to_business": False,
+                    "has_main_web_app": False,
+                    "has_topics_enabled": False,
+                    "allows_users_to_create_topics": False,
+                    "has_topic_sidebar": False,
+                    "can_manage_bots": False,
+                    "supports_join_request_queries": False,
+                }
             case "getWebhookInfo":
-                result = {"url": self.webhook, "pending_update_count": 0}
+                result = {
+                    "url": self.webhook,
+                    "has_custom_certificate": False,
+                    "pending_update_count": 0,
+                }
             case "getUpdates":
                 if self.webhook:
-                    return 409, {"ok": False, "error_code": 409}
+                    return _refusal(409)
                 return self._get_updates(params)
             case "sendMessage":
                 with self._changed:
                     self._next_message += 1
                     result = {
-                        "message_id": self._next_message,
-                        "chat": {"id": params["chat_id"], "type": "private"},
+                        **self.quoted(self._next_message, user=params["chat_id"]),
+                        "text": params["text"],
                     }
                     message = {**params, "message_id": self._next_message}
                     self.sent.append(message)
@@ -229,7 +283,7 @@ class BotApiStub:
                 if self.on_send is not None:
                     self.on_send(message)
             case _:
-                return 404, {"ok": False, "error_code": 404}
+                return _refusal(404)
         return 200, {"ok": True, "result": result}
 
     def _get_updates(self, params: dict[str, Any]) -> tuple[int, dict[str, Any]] | None:
@@ -245,7 +299,7 @@ class BotApiStub:
             if self._server is None:
                 return None
             if self._poll != mine:
-                return 409, {"ok": False, "error_code": 409}
+                return _refusal(409)
             return 200, {"ok": True, "result": self._updates[: params.get("limit", 100)]}
 
 

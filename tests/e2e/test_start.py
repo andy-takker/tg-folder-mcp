@@ -1,0 +1,142 @@
+"""`tg-folder start NAME` and `serve NAME`: one command for the collector and the bot."""
+
+import asyncio
+import signal
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import psutil
+import pytest
+
+from tests.e2e.test_bot import BotStack
+from tests.support.bot_api import BotApiStub
+from tests.support.stack import Stack, until
+from tg_folder.adapters.storage.profile import load_profile
+from tg_folder.config import HOME
+from tg_folder.domains.entities.telegram import Peer
+
+READ_TOOLS = {"tg_chats", "tg_context", "tg_recent", "tg_search"}
+
+
+class Whole(Stack):
+    """The directories of a Stack are those of an instance named after its root."""
+
+    api: BotApiStub
+
+    @property
+    def name(self) -> str:
+        return self.root.name
+
+    @property
+    def env(self) -> dict[str, str]:
+        return super().env | {
+            HOME: str(self.root.parent),
+            "TGF_FAKE_BOT_API": self.api.url,
+        }
+
+    def serve_args(self, mode: str, *extra: object) -> tuple[object, ...]:
+        return ("serve", self.name)
+
+    @asynccontextmanager
+    async def started(self) -> AsyncIterator[asyncio.subprocess.Process]:
+        with self.stderr.open("a") as log:
+            process = await asyncio.create_subprocess_exec(
+                *self.argv("start", self.name), env=self.env, cwd=self.root, stderr=log
+            )
+        try:
+            await until(lambda: "bot: ready" in self.log and "sync ok" in self.log, process)
+            yield process
+        finally:
+            if process.returncode is None:
+                process.terminate()
+            await asyncio.wait_for(process.wait(), 20)
+
+    @property
+    def log(self) -> str:
+        return self.stderr.read_text()
+
+    def free(self) -> bool:
+        """Nobody holds the session, so no process was left behind."""
+        report = self.run("doctor", "--profile", self.private).stdout
+        return "profile.session: free" in report
+
+
+@pytest.fixture
+def whole() -> AsyncIterator[Whole]:
+    stack = Whole()
+    with BotApiStub() as stack.api:
+        BotStack(stack, stack.api)
+        try:
+            yield stack
+        finally:
+            stack.close()
+
+
+async def test_one_command_serves_search_files_and_questions(whole: Whole) -> None:
+    async with whole.started() as process, whole.client("indexed") as client:
+        assert Peer("user", whole.api.bot_id) in load_profile(whole.private).excluded
+        found = await client.call("tg_search", query="API-314")
+        assert found["items"]
+        job = await client.call("tg_download", chat="channel:102", message_id="20")
+        assert (await client.call("tg_transfer", job_id=job["job_id"]))["state"]
+        asked = await client.call("tg_ask", question="Ready?")
+        [sent] = await asyncio.to_thread(whole.api.wait_sent, 1)
+        assert sent["text"].startswith(f"{whole.name} · Ready?")
+        whole.api.reply(sent["message_id"], "Yes")
+        answer = await client.call("tg_wait", request_id=asked["request_id"], wait_s=10)
+        assert answer["answer"]["text"] == "Yes"
+        process.send_signal(signal.SIGINT)
+        assert await asyncio.wait_for(process.wait(), 20) == 0
+    assert whole.free() and "Traceback" not in whole.log
+
+
+async def test_closed_terminal_stops_everything(whole: Whole) -> None:
+    async with whole.started() as process:
+        process.send_signal(signal.SIGHUP)
+        assert await asyncio.wait_for(process.wait(), 20) == 0
+    assert whole.free()
+
+
+async def test_nothing_outlives_a_killed_start(whole: Whole) -> None:
+    async with whole.started() as process:
+        parts = psutil.Process(process.pid).children()
+        assert len(parts) == 2
+        process.kill()
+        gone, alive = await asyncio.to_thread(psutil.wait_procs, parts, 10)
+        assert len(gone) == 2 and not alive
+    assert whole.free() and "Traceback" not in whole.log
+
+
+async def test_failure_of_one_part_is_visible_and_stops_the_rest(whole: Whole) -> None:
+    async with whole.started() as process:
+        second = whole.run("start", whole.name)
+        assert second.returncode == 1 and "session_busy" in second.stderr
+        assert process.returncode is None  # the first one is not disturbed
+        [bot] = [p for p in psutil.Process(process.pid).children() if "bot" in p.cmdline()]
+        bot.kill()
+        assert await asyncio.wait_for(process.wait(), 20) == 1
+        assert "bot ended with code -9" in whole.log
+    assert whole.free()
+
+
+async def test_settings_switch_the_parts(whole: Whole) -> None:
+    settings = whole.root / "settings.toml"
+    settings.touch(mode=0o600)
+    settings.write_text("[files]\nenabled = false\n[bot]\nenabled = false\n")
+    with whole.stderr.open("a") as log:
+        process = await asyncio.create_subprocess_exec(
+            *whole.argv("start", whole.name), env=whole.env, cwd=whole.root, stderr=log
+        )
+    try:
+        await until(lambda: "sync ok" in whole.log, process)
+        async with whole.client("indexed") as client:
+            assert sorted(await client.tools()) == [
+                "tg_chats",
+                "tg_context",
+                "tg_recent",
+                "tg_search",
+            ]
+    finally:
+        process.terminate()
+        assert await asyncio.wait_for(process.wait(), 20) == 0
+    assert "bot" not in whole.log

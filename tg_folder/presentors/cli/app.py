@@ -2,23 +2,26 @@
 
 import argparse
 import asyncio
+import json
 import os
 import re
 import sys
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Never
 
 from tg_folder.adapters.storage.private_files import UnsafePath, private_umask
 from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
-from tg_folder.runtime import Runtime
+from tg_folder.runtime import Runtime, stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.domains.entities.download import Limits
+    from tg_folder.presentors.mcp.app import ServeOptions
 
 FAILED, USAGE, INTERRUPTED = 1, 2, 130
 # Import name of an optional dependency -> the extra that provides it.
-EXTRAS = {"telethon": "telegram", "cryptg": "telegram", "httpx2": "bot"}
+EXTRAS = {"telethon": "telegram", "cryptg": "telegram", "aiogram": "bot"}
 
 
 class Parser(argparse.ArgumentParser):
@@ -58,11 +61,26 @@ def _parser(*, with_bot: bool) -> Parser:
     parser = Parser(prog="tg-folder", description="Read-only MCP server for one Telegram folder")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
+    setup = commands.add_parser("setup", help="connect an account, a folder and a bot")
+    setup.add_argument("name", metavar="NAME", help="your name for this instance, such as work")
+    setup.add_argument("--sign-in-again", action="store_true", help="replace the Telegram session")
+    setup.add_argument("--pair-again", action="store_true", help="replace the bot or its owner")
+
+    for command, text in (
+        ("start", "run everything an instance needs"),
+        ("folder", "select another Telegram folder without signing in again"),
+        ("settings", "show the settings and the path of their file"),
+    ):
+        named = commands.add_parser(command, help=text)
+        named.add_argument("name", nargs="?", metavar="NAME", help="may be omitted if only one")
+
+    # The commands below name every path themselves; containers and scripts use them.
     init = commands.add_parser("init", help="sign in and choose a folder, interactive only")
     init.add_argument("--profile", type=Path, required=True, metavar="DIR")
     init.add_argument("--force", action="store_true", help="replace an existing profile")
 
     doctor = commands.add_parser("doctor", help="check local files without network access")
+    doctor.add_argument("name", nargs="?", metavar="NAME")
     doctor.add_argument("--profile", type=Path, metavar="DIR")
     doctor.add_argument("--index", type=Path, metavar="DIR")
 
@@ -70,7 +88,8 @@ def _parser(*, with_bot: bool) -> Parser:
     demo.add_argument("--index", type=Path, required=True, metavar="DIR")
 
     serve = commands.add_parser("serve", help="run the MCP server on stdio")
-    serve.add_argument("--mode", choices=("live", "indexed"), required=True)
+    serve.add_argument("name", nargs="?", metavar="NAME", help="an instance made by setup")
+    serve.add_argument("--mode", choices=("live", "indexed"), help="needed without NAME")
     serve.add_argument("--profile", type=Path, metavar="DIR", help="live only")
     serve.add_argument("--index", type=Path, metavar="DIR", help="indexed only")
     serve.add_argument("--downloads", type=Path, metavar="DIR", help="live: enable attachments")
@@ -119,8 +138,8 @@ def check_args(parser: Parser, args: argparse.Namespace) -> None:
 
 def _problem(args: argparse.Namespace) -> str | None:
     match args.command:
-        case "doctor" if not (args.profile or args.index):
-            return "doctor needs --profile, --index or both"
+        case "doctor" if bool(args.name) == bool(args.profile or args.index):
+            return "doctor needs either NAME or --profile, --index or both"
         case "serve":
             return _serve_problem(args)
         case "sync":
@@ -130,6 +149,11 @@ def _problem(args: argparse.Namespace) -> str | None:
 
 
 def _serve_problem(args: argparse.Namespace) -> str | None:
+    if args.name is not None:
+        given = {name for name, value in vars(args).items() if value is not None}
+        return "NAME replaces all options of serve" if given - {"command", "name"} else None
+    if args.mode is None:
+        return "serve needs NAME or --mode"
     if args.mode == "live":
         needed, foreign = "profile", ("index", "transfer_socket")
     else:
@@ -175,9 +199,54 @@ def _init(args: argparse.Namespace, runtime: Runtime) -> int:
     return asyncio.run(run_init(args.profile, force=args.force))
 
 
+def _setup(args: argparse.Namespace, runtime: Runtime) -> int:
+    from tg_folder.config import new_instance
+    from tg_folder.presentors.cli.setup import run_setup
+
+    return run_setup(
+        new_instance(args.name), sign_in_again=args.sign_in_again, pair_again=args.pair_again
+    )
+
+
+def _start(args: argparse.Namespace, runtime: Runtime) -> int:
+    from tg_folder.config import find_instance
+    from tg_folder.presentors.cli.start import run_start
+
+    return asyncio.run(run_start(find_instance(args.name), runtime))
+
+
+def _folder(args: argparse.Namespace, runtime: Runtime) -> int:
+    from tg_folder.config import find_instance
+    from tg_folder.presentors.cli.init import run_folder
+
+    instance = find_instance(args.name)
+    return asyncio.run(
+        run_folder(instance.private, instance.index, open_source=runtime.open_source)
+    )
+
+
+def _settings(args: argparse.Namespace, runtime: Runtime) -> int:
+    from tg_folder.config import find_instance
+
+    instance = find_instance(args.name)
+    instance.create()
+    print(instance.settings_file)
+    settings = asdict(instance.settings())
+    for section, values in settings.items():
+        for name, value in values.items():
+            print(f"{section}.{name} = {json.dumps(value, ensure_ascii=False)}")
+    return 0
+
+
 def _doctor(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.presentors.cli.doctor import run_doctor
 
+    if args.name is not None:
+        from tg_folder.config import find_instance
+
+        instance = find_instance(args.name)
+        instance.settings()  # a wrong value stops `start` as well
+        return run_doctor(instance.private, instance.index, runtime.clock())
     return run_doctor(args.profile, args.index, runtime.clock())
 
 
@@ -192,6 +261,8 @@ def _demo(args: argparse.Namespace, runtime: Runtime) -> int:
 def _serve(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.presentors.mcp.app import ServeOptions, run_serve
 
+    if args.name is not None:
+        return asyncio.run(run_serve(_instance_options(args.name), runtime))
     options = ServeOptions(
         mode=args.mode,
         profile=args.profile,
@@ -204,6 +275,21 @@ def _serve(args: argparse.Namespace, runtime: Runtime) -> int:
         bot_label=Path(args.bot_label or Path.cwd()).name,
     )
     return asyncio.run(run_serve(options, runtime))
+
+
+def _instance_options(name: str) -> ServeOptions:
+    from tg_folder.config import find_instance
+    from tg_folder.presentors.mcp.app import ServeOptions
+
+    instance = find_instance(name)
+    settings = instance.settings()
+    return ServeOptions(
+        mode="indexed",
+        index=instance.index,
+        transfer_socket=instance.files_socket if settings.files.enabled else None,
+        bot_socket=instance.bot_socket if instance.paired and settings.bot.enabled else None,
+        bot_label=settings.bot.label or name,
+    )
 
 
 def _limits(args: argparse.Namespace) -> Limits:
@@ -220,6 +306,7 @@ def _limits(args: argparse.Namespace) -> Limits:
 def _sync(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.presentors.cli.sync import run_sync
 
+    stop_with_supervisor()
     return asyncio.run(
         run_sync(
             args.profile,
@@ -254,6 +341,10 @@ def _bot(args: argparse.Namespace, runtime: Runtime) -> int:
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace, Runtime], int]] = {
+    "setup": _setup,
+    "start": _start,
+    "folder": _folder,
+    "settings": _settings,
     "init": _init,
     "doctor": _doctor,
     "demo": _demo,

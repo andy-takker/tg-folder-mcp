@@ -7,8 +7,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from tg_folder.adapters import bot_api as api
+from tg_folder.adapters.bot_api import BotApi
 from tg_folder.adapters.journal import Store
+from tg_folder.domains.entities.bot import ApiError
 from tg_folder.domains.use_cases.ask_owner import Broker
 
 from .bot_api import BotApiStub
@@ -38,7 +39,7 @@ class Bench:
         store._db.execute("PRAGMA busy_timeout = 1")
         binding = store.binding()
         assert binding is not None
-        async with api.BotApi(self.stub.token, base_url=self.stub.url) as client:
+        async with BotApi(self.stub.token, base_url=self.stub.url) as client:
             self.broker = Broker(
                 client,
                 store,
@@ -47,7 +48,7 @@ class Bench:
                 clock=lambda: self.now,
                 sleep=self._sleep,
             )
-            with contextlib.suppress(api.ApiError):
+            with contextlib.suppress(ApiError):
                 await self.broker.check()
             task = asyncio.create_task(self.broker.run())
             try:

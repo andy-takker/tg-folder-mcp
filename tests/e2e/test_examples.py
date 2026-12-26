@@ -57,7 +57,7 @@ def test_example_arguments_parse_with_the_real_cli(path: Path) -> None:
     parser = cli.build_parser()
     parsed = parser.parse_args(server["args"])
     cli.check_args(parser, parsed)  # exits on a rejected flag combination
-    assert parsed.mode in {"live", "indexed"}
+    assert parsed.name == "work" or parsed.mode == "live"
 
 
 def test_default_wait_fits_the_shortest_client_limit() -> None:

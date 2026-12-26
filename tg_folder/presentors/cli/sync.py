@@ -12,7 +12,7 @@ from pathlib import Path
 
 from tg_folder.adapters.index.writer import IndexWriter
 from tg_folder.adapters.storage.downloads import Downloads
-from tg_folder.adapters.storage.profile import load_profile, lock_profile
+from tg_folder.adapters.storage.profile import owned_profile
 from tg_folder.domains.entities.download import Limits
 from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
 from tg_folder.domains.entities.profile import Profile
@@ -139,11 +139,10 @@ async def _file_access(
         await manager.close()
 
 
-def _load(profile_dir: Path, index_dir: Path) -> Profile:
-    profile = load_profile(profile_dir)
+def _separate(index_dir: Path, profile: Profile) -> Path:
     if index_dir.resolve() == profile.path:
         raise ToolError("invalid_argument", "The index needs a directory of its own.")
-    return profile
+    return index_dir
 
 
 async def run_sync(
@@ -162,11 +161,10 @@ async def run_sync(
     Returns 1 when a single run failed or was interrupted, or when the account must sign in again.
     Problems before the first cycle are raised as ToolError or UnsafePath.
     """
-    profile = _load(profile_dir, index_dir)
     with (
-        lock_profile(profile.path),
+        owned_profile(profile_dir) as profile,
         IndexWriter(
-            index_dir,
+            _separate(index_dir, profile),
             profile_id=profile.profile_id,
             folder_id=profile.folder_id,
             retention_days=retention_days,
