@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .errors import AuthLost, NetworkError, PeerGone, SourceError, ToolError, tool_error
+from .errors import AuthLost, FloodWait, NetworkError, PeerGone, SourceError, ToolError, tool_error
 from .index_writer import BATCH, HistoryGap, IndexWriter
 from .model import ChatInfo, Peer
 from .policy import compute_scope
@@ -32,6 +32,7 @@ MAX_RECHECKS = 50
 OVERDUE = 12 * 3600
 MAX_FAILURES = 3  # network failures in a row that end the cycle
 MAX_CHECKS = 5  # attempts to verify access while other requests keep reporting its loss
+FLOOD_WAITS = 120  # seconds one cycle may spend waiting as Telegram asked; then it ends
 ERASE_RETRY = 5.0
 
 
@@ -45,6 +46,7 @@ class Report:
     deleted: int = 0
     failed: int = 0
     pending: int = 0
+    waited: int = 0  # seconds of FloodWait
 
 
 async def erase(writer: IndexWriter) -> None:
@@ -65,8 +67,10 @@ class Cycle:
         writer: IndexWriter,
         clock: Callable[[], float],
         interval: float = 0.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._interval = interval
+        self._sleep = sleep
         self._next_request = 0.0
         self._source = source
         self._profile = profile
@@ -149,10 +153,22 @@ class Cycle:
             await asyncio.sleep(self._next_request - now)
         self._next_request = max(now, self._next_request) + self._interval
 
-    async def _ask[T](self, peer: Peer, request: Awaitable[T]) -> T | None:
+    async def _patiently[T](self, request: Callable[[], Awaitable[T]]) -> T:
+        """Send nothing for as long as Telegram asks, then repeat the request."""
+        while True:
+            await self._pace()
+            try:
+                return await request()
+            except FloodWait as exc:
+                if self.report.waited + exc.seconds > FLOOD_WAITS:
+                    raise
+                self.report.waited += exc.seconds
+                await self._sleep(exc.seconds)
+
+    async def _ask[T](self, peer: Peer, request: Callable[[], Awaitable[T]]) -> T | None:
         """The answer, or None when this chat is skipped for the rest of the cycle."""
         try:
-            answer = await request
+            answer = await self._patiently(request)
         except PeerGone:
             self._writer.revoke(peer)
             del self._chats[peer]
@@ -172,11 +188,10 @@ class Cycle:
         left = min(CHAT_LIMIT - self._received.get(peer, 0), CYCLE_LIMIT - self.report.received)
         if left <= 0 or peer not in self._chats:
             return False
-        await self._pace()
+        limit, before_id = min(BATCH, left), gap.hi_id if gap else 0
         asked_at = self._now()
         page = await self._ask(
-            peer,
-            self._source.history(peer, limit=min(BATCH, left), before_id=gap.hi_id if gap else 0),
+            peer, lambda: self._source.history(peer, limit=limit, before_id=before_id)
         )
         if page is None:
             return False
@@ -206,9 +221,8 @@ class Cycle:
 
     async def _check(self, chat: ChatInfo, ids: list[int]) -> int:
         """Ask for exact messages. Returns how many IDs stayed unknown."""
-        await self._pace()
         asked_at = self._now()
-        answer = await self._ask(chat.peer, self._source.get(chat.peer, ids))
+        answer = await self._ask(chat.peer, lambda: self._source.get(chat.peer, ids))
         if answer is None:
             return 0
         wanted = {key: raw for key, raw in answer.items() if key in ids}
@@ -260,7 +274,8 @@ async def _attempt(cycle: Cycle, writer: IndexWriter) -> ToolError | None:
     print(
         f"sync {outcome} chats={report.chats} received={report.received} stored={report.stored}"
         f" deleted={report.deleted} failed_requests={report.failed}"
-        f" incomplete_chats={report.pending} seconds={time.monotonic() - started:.1f}",
+        f" incomplete_chats={report.pending} flood_wait_s={report.waited}"
+        f" seconds={time.monotonic() - started:.1f}",
         file=sys.stderr,
         flush=True,
     )

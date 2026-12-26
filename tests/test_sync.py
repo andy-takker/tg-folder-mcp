@@ -772,7 +772,7 @@ async def test_flood_wait_ends_the_cycle_and_keeps_progress(bench: Bench) -> Non
 
     def flood(name: str) -> None:
         if bench.world.count("history") == 3:
-            bench.world.flood = 40
+            bench.world.flood = 140
 
     bench.world.hook = flood
     with pytest.raises(FloodWait):
@@ -783,9 +783,38 @@ async def test_flood_wait_ends_the_cycle_and_keeps_progress(bench: Bench) -> Non
         await bench.cycle()
     assert len(bench.world.calls) == requests  # nothing is sent during the pause
     bench.world.hook = None
-    bench.monotonic += 41
+    bench.monotonic += 141
     await bench.cycle()
     assert await bench.ids(B) == list(range(1, 401))
+
+
+async def test_short_flood_waits_are_waited_out_within_a_limit(bench: Bench) -> None:
+    only(bench.world, B)
+    flood_history(bench.world, B, 400)
+    pauses: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        pauses.append(seconds)
+        bench.monotonic += seconds
+
+    def flood(name: str) -> None:
+        if name == "history" and bench.world.count("history") in floods:
+            bench.world.flood = 50
+
+    bench.world.hook = flood
+    for floods, waited, stored in (({2, 4}, [50, 50], 400), (range(1000), [50, 50], 400)):
+        pauses.clear()
+        with IndexWriter(
+            bench.index, profile_id="profile-1", folder_id=7, retention_days=14, clock=bench.now
+        ) as writer:
+            cycle = Cycle(bench.source, bench.profile, writer, bench.now, sleep=sleep)
+            if isinstance(floods, range):  # Telegram keeps refusing: the cycle gives up
+                with pytest.raises(FloodWait):
+                    await cycle.run()
+            else:
+                await cycle.run()
+        assert pauses == waited and cycle.report.waited == 100
+        assert len(await bench.ids(B)) == stored
 
 
 async def test_session_lost_in_the_middle(bench: Bench) -> None:

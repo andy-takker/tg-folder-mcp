@@ -21,6 +21,6 @@ def _telethon(profile: Profile) -> Source:
 class Runtime:
     open_source: Callable[[Profile], Source] = _telethon
     clock: Callable[[], float] = time.time
-    # Seconds between message requests of `sync`. Telegram answered a burst of about ten requests
-    # in two seconds with FloodWait, which also stops file downloads of the same session.
-    sync_interval: float = 1.0
+    # Seconds between message requests of `sync`. With one second the real Telegram answered about
+    # the ninth request with FloodWait, which also stops file downloads of the same session.
+    sync_interval: float = 2.0
