@@ -1,8 +1,13 @@
-"""Plain-text queries: FTS5 phrases, strict boundaries and short excerpts."""
+"""Plain-text queries: FTS5 phrases, word forms, strict boundaries and short excerpts."""
 
 import re
 import unicodedata
 from dataclasses import dataclass, replace
+from functools import lru_cache
+from typing import Protocol
+
+from snowballstemmer.english_stemmer import EnglishStemmer
+from snowballstemmer.russian_stemmer import RussianStemmer
 
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.domains.services.policy import clean_text
@@ -12,20 +17,72 @@ MAX_QUERY = 160
 _MARKS = "\u0300-\u0304\u0306-\u030c\u030f\u0311\u031b\u0323-\u0328\u032d\u032e\u0330\u0331"
 _WORD = rf"[\w{_MARKS}]"
 _NOTHING = re.compile(r"(?!)")
-_LETTERS = re.compile(rf"(?:[^\W\d_][{_MARKS}]*){{4,}}")
+_LETTERS = re.compile(rf"(?:[^\W\d_][{_MARKS}]*){{3,}}")
+LONG = 4  # letters from which a term also matches the beginning of a longer word
+
+
+_CYRILLIC = re.compile(r"[а-яё]+")
+_LATIN = re.compile(r"[a-z]+")
+# A vowel that comes and goes: ошибка, ошибок; настройка, настроек; строка, строк.
+_FLEETING = re.compile(r"(?<=[бвгджзклмнпрстфхцчшщь])[ое]к$")
+_FLEETING_AFTER_VOWEL = re.compile(r"(?<=[аеиоуыэюя])ек$")
+MIN_PREFIX = 3
+
+
+class _Term(Protocol):
+    @property
+    def fts(self) -> str | None:
+        """Safe FTS5 expression, None for a term without letters and digits."""
+        ...
+
+    def search(self, text: str) -> tuple[int, int] | None: ...
+
+
+class _Exact:
+    """`API-314`, `!42` and `retry_policy` match only between word boundaries."""
+
+    def __init__(self, term: str) -> None:
+        # FTS5 splits a quoted term exactly as it split the stored text.
+        self.fts = _quoted(term) if re.search(r"\w", term) else None
+        self._pattern = _pattern(term)
+
+    def search(self, text: str) -> tuple[int, int] | None:
+        match = self._pattern.search(text)
+        return match.span() if match else None
+
+
+class _Word:
+    """Any form of the word, and longer words that start with it."""
+
+    def __init__(self, term: str) -> None:
+        self._start = _folded(term)
+        self._bases = _bases(self._start)
+        beginnings = _beginnings(self._start) | {term.lower()}
+        self.fts = "(" + " OR ".join(_quoted(text) + "*" for text in sorted(beginnings)) + ")"
+        options = "|".join(re.escape(text) for text in sorted(beginnings))
+        self._candidates = re.compile(rf"(?<!{_WORD})(?:{options}){_WORD}*", re.IGNORECASE)
+
+    def search(self, text: str) -> tuple[int, int] | None:
+        for match in self._candidates.finditer(text):
+            word = _folded(match[0])
+            if self._bases & _bases(word) or (
+                len(self._start) >= LONG and word.startswith(self._start)
+            ):
+                return match.span()
+        return None
 
 
 @dataclass(frozen=True, slots=True)
 class Query:
     """All whitespace-separated terms must occur.
 
-    A term of four or more letters matches the beginning of a word. Every other term, such as
+    A term of three or more letters matches the forms of that word. Every other term, such as
     `API-314`, `!42` or `retry_policy`, must match exactly between word boundaries.
     """
 
     text: str
     fts: str  # safe FTS5 expression; selects candidates only
-    _terms: tuple[re.Pattern[str], ...]
+    _terms: tuple[_Term, ...]
     _literal: re.Pattern[str]
 
     @classmethod
@@ -33,30 +90,22 @@ class Query:
         text = " ".join(clean_text(raw).split())
         if not 1 <= len(text) <= MAX_QUERY:
             raise ToolError("invalid_argument", f"query must have 1 to {MAX_QUERY} characters.")
-        terms = text.split(" ")
-        # FTS5 splits a quoted term exactly as it split the stored text.
-        phrases = [
-            '"' + term.replace('"', '""') + '"' + ("*" if _is_word(term) else "")
-            for term in terms
-            if re.search(r"\w", term)
-        ]
-        if not phrases:
-            raise ToolError("invalid_argument", "query must contain a letter or a digit.")
-        return cls(
-            text,
-            " AND ".join(phrases),
-            tuple(_pattern(term, prefix=_is_word(term)) for term in terms),
-            _pattern(text, prefix=False),
+        terms = tuple(
+            _Word(term) if _LETTERS.fullmatch(term) else _Exact(term) for term in text.split(" ")
         )
+        expressions = [term.fts for term in terms if term.fts]
+        if not expressions:
+            raise ToolError("invalid_argument", "query must contain a letter or a digit.")
+        return cls(text, " AND ".join(expressions), terms, _pattern(text))
 
     def find(self, text: str) -> tuple[int, int] | None:
         """Span of the first term, or None unless every term matches."""
         spans = []
-        for pattern in self._terms:
-            match = pattern.search(text)
-            if match is None:
+        for term in self._terms:
+            span = term.search(text)
+            if span is None:
                 return None
-            spans.append(match.span())
+            spans.append(span)
         return min(spans)
 
     def exact(self, text: str) -> bool:
@@ -68,14 +117,50 @@ class Query:
         return replace(self, _literal=_NOTHING)
 
 
-def _is_word(term: str) -> bool:
-    return _LETTERS.fullmatch(term) is not None
+def _quoted(term: str) -> str:
+    return '"' + term.replace('"', '""') + '"'
 
 
-def _pattern(term: str, *, prefix: bool) -> re.Pattern[str]:
+def _pattern(term: str) -> re.Pattern[str]:
     left = rf"(?<!{_WORD})" if re.match(_WORD, term) else ""
-    right = rf"(?!{_WORD})" if not prefix and re.search(rf"{_WORD}\Z", term) else ""
+    right = rf"(?!{_WORD})" if re.search(rf"{_WORD}\Z", term) else ""
     return re.compile(left + re.escape(term) + right, re.IGNORECASE)
+
+
+def _folded(word: str) -> str:
+    return word.lower().replace("ё", "е")
+
+
+def _stem(word: str) -> str:
+    """Words of other alphabets are their own stem."""
+    if _CYRILLIC.fullmatch(word):
+        return str(RussianStemmer().stemWord(word))
+    return str(EnglishStemmer().stemWord(word)) if _LATIN.fullmatch(word) else word
+
+
+@lru_cache(maxsize=8192)
+def _bases(word: str) -> frozenset[str]:
+    """Words with a base in common are forms of one word."""
+    bases = {_FLEETING.sub("к", _FLEETING_AFTER_VOWEL.sub("йк", _stem(word)))}
+    if word.endswith(("ой", "ою", "ое")) and len(word) > LONG:
+        bases.add(word[:-1])  # деплой is a noun, although it looks like an adjective
+    return frozenset(bases)
+
+
+def _beginnings(word: str) -> set[str]:
+    """What the forms of a word start with in the index, which keeps ё while people write either."""
+    stem = _stem(word)
+    common = next((n for n, (a, b) in enumerate(zip(word, stem, strict=False)) if a != b), None)
+    start = word[: max(MIN_PREFIX, min(len(word), len(stem)) if common is None else common)]
+    found = {start} | {start[:i] + "ё" + start[i + 1 :] for i, c in enumerate(start) if c == "е"}
+    if _LATIN.fullmatch(stem) and stem.endswith("i"):
+        found.add(stem[:-1] + "y")  # queri: queries, query
+    for base in _bases(word):
+        if _CYRILLIC.fullmatch(base) and base.endswith("к") and len(base) > MIN_PREFIX:
+            body = base[:-1]
+            fleeting = {body[:-1] + "ек"} if body.endswith("й") else {body + "ок", body + "ек"}
+            found |= {base} | fleeting
+    return found
 
 
 def _joins_previous(char: str) -> bool:
