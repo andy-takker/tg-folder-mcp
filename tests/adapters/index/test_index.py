@@ -1,6 +1,7 @@
 """The index itself: schema, reading rules, expiry, locking, diagnostics and removal."""
 
 import asyncio
+import contextlib
 import os
 import random
 import sqlite3
@@ -712,11 +713,20 @@ async def test_a_big_chat_is_hidden_at_once_and_erased_in_steps(
 
 
 def test_no_copy_of_an_erased_text_remains(directory: Path, clock: Clock) -> None:
-    """Page splits during a newest-to-oldest backfill leave copies in unused parts of pages."""
+    """Page splits during a newest-to-oldest backfill leave copies in unused parts of pages.
+
+    How many depends on the build of SQLite, so only the state after the rewrite is certain.
+    """
     peers = [Peer("channel", i) for i in range(1, 7)]
     infos = {peer: ChatInfo(peer, "x") for peer in peers}
     lengths = random.Random(1)
     path, word = directory / "index.sqlite", "УДАЛИТЬ".encode()
+
+    def compacted() -> int | None:
+        with contextlib.closing(sqlite3.connect(path)) as db:
+            at: int | None = db.execute("SELECT vacuumed_at FROM meta").fetchone()[0]
+        return at
+
     with open_writer(directory, clock) as writer:
         fill(writer, [], peers=peers)
         for low in range(1901, 0, -100):
@@ -729,17 +739,17 @@ def test_no_copy_of_an_erased_text_remains(directory: Path, clock: Clock) -> Non
                 writer.store_page(infos[peer], Page(rows, ended=True), NOW)
         writer.revoke(peers[2])
         erase_all(writer)
-        assert word in path.read_bytes()
         # A reader in the way postpones the rewrite.
         writer._db.execute("PRAGMA busy_timeout = 10")
         reader = sqlite3.connect(path, isolation_level=None)
         reader.execute("BEGIN")
         reader.execute("SELECT count(*) FROM meta").fetchone()
         writer.compact()
-        assert word in path.read_bytes()
+        assert compacted() is None
         reader.close()
     with open_writer(directory, clock) as writer:
         writer.compact()
+        assert compacted() is not None
         assert word not in path.read_bytes()
     assert check_consistency(directory) == 10_000
 
