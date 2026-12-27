@@ -48,6 +48,7 @@ def test_settings_of_the_operator_survive_and_may_be_partial() -> None:
         "[files]\nenabled = 1",
         "[files]\nquota_mb = 0",
         "[bot]\ntoken = '123:SECRET'",
+        "[log]\nformat = 'SECRET'",
         "[other]\nSECRET = 1",
         "sync = 1",
         "SECRET",

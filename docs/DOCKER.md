@@ -92,6 +92,7 @@ Add `--bot-socket /run/tg-folder/bot.sock --bot-label my-project` to the reader.
 
 ## Notes
 
+- `-e TG_FOLDER_LOG=json` turns the log of `sync` and `bot run` into JSON lines.
 - Two containers respect the session lock only when they mount the same `private` directory on the same machine. Never copy a session to another host.
 - Mount only the directories shown. Do not mount your home directory, source code or the Docker socket.
 - Anyone who can start containers can read these directories.

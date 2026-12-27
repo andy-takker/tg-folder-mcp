@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import structlog
+
 from tg_folder.adapters import ipc, journal
 from tg_folder.adapters.storage.private_files import (
     UnsafePath,
@@ -23,6 +25,7 @@ from tg_folder.adapters.storage.private_files import (
     private_umask,
 )
 from tg_folder.domains.entities.errors import ToolError
+from tg_folder.presentors import log
 from tg_folder.presentors.cli.terminal import Console
 from tg_folder.runtime import stop_with_supervisor
 
@@ -31,6 +34,7 @@ if TYPE_CHECKING:
 
 PAIRING_S = 600
 MAX_WRONG_CODES = 5
+logger = structlog.get_logger()
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +71,8 @@ def add_parser(subparsers: Any) -> None:
     status.add_argument("--state", type=Path, required=True, metavar="DIR")
 
 
-def _report(line: str) -> None:
-    print(f"bot: {line}", file=sys.stderr, flush=True)
+def _report(event: str, **fields: object) -> None:
+    (logger.info if event == "poll_restored" else logger.warning)(event, **fields)
 
 
 def run(args: argparse.Namespace, environment: Environment | None = None) -> int:
@@ -79,6 +83,7 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
             case "init":
                 return asyncio.run(_init(args.state, args.rebind, env))
             case "run":
+                log.configure("bot")
                 stop_with_supervisor()
                 importlib.import_module("tg_folder.adapters.bot_api")  # needs the extra
                 return asyncio.run(_run(args.state, args.socket, env))
@@ -87,20 +92,20 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
                 print(json.dumps(journal.counts(directory, int(env.clock()))))
                 return 0
     except KeyboardInterrupt:
-        _report("cancelled")
+        print("Cancelled.", file=sys.stderr)
         return 130
     except ToolError as exc:
-        _report(f"{exc.code}: {exc.hint}")
+        log.fail(exc.code, exc.hint)
     except (Refused, UnsafePath) as exc:
-        _report(str(exc))
+        log.fail("refused", str(exc))
     except ModuleNotFoundError as exc:
         if exc.name != "httpx2":
             raise
-        _report("httpx2 is missing; install the `bot` extra, for example `uv sync --extra bot`")
+        log.fail("missing_extra", "Install the `bot` extra, for example `uv sync --extra bot`.")
     except sqlite3.Error, OSError:
-        _report("io_error: the state directory or the socket cannot be used")
+        log.fail("io_error", "The state directory or the socket cannot be used.")
     except Exception as exc:  # a traceback could quote private data
-        _report(f"internal: {type(exc).__name__}")
+        log.fail("internal", f"Unexpected {type(exc).__name__}.")
     return 1
 
 
@@ -122,7 +127,7 @@ async def _run(state: Path, socket: Path, env: Environment) -> int:
     try:
         await _serve(check_private_dir(state), socket, env)
     except asyncio.CancelledError:
-        _report("stopped")
+        logger.info("stopped")
     return 0
 
 
@@ -159,10 +164,10 @@ async def _serve(directory: Path, socket: Path, env: Environment) -> None:
                     raise Refused(_BAD_TOKEN) from None
                 except api.ApiError as exc:
                     # Stored answers stay readable; polling repeats the check.
-                    _report(f"check_failed {type(exc).__name__}")
+                    _report("check_failed", reason=type(exc).__name__)
                 server = ipc.Server(socket, broker.handle, OPERATIONS)
                 await server.start()
-                _report("ready")
+                logger.info("ready")
                 try:
                     await broker.run()
                 finally:

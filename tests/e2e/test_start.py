@@ -1,10 +1,12 @@
 """`tg-folder start NAME` and `serve NAME`: one command for the collector and the bot."""
 
 import asyncio
+import json
 import signal
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import datetime, timedelta
 
 import psutil
 import pytest
@@ -13,6 +15,7 @@ from tests.e2e.test_bot import BotStack
 from tests.presentors.cli.test_bot import Operator
 from tests.support.bot_api import BotApiStub
 from tests.support.stack import Stack, until
+from tg_folder.adapters.storage.private_files import write_private
 from tg_folder.adapters.storage.profile import load_profile
 from tg_folder.config import HOME, new_instance
 from tg_folder.domains.entities.errors import ToolError
@@ -43,13 +46,15 @@ class Whole(Stack):
         return ("serve", self.name)
 
     @asynccontextmanager
-    async def started(self) -> AsyncIterator[asyncio.subprocess.Process]:
+    async def started(
+        self, ready: str = "ready component=bot"
+    ) -> AsyncIterator[asyncio.subprocess.Process]:
         with self.stderr.open("a") as log:
             process = await asyncio.create_subprocess_exec(
                 *self.argv("start", self.name), env=self.env, cwd=self.root, stderr=log
             )
         try:
-            await until(lambda: "bot: ready" in self.log and "sync ok" in self.log, process)
+            await until(lambda: ready in self.log and "sync ok" in self.log, process)
             yield process
         finally:
             if process.returncode is None:
@@ -93,6 +98,23 @@ async def test_one_command_serves_search_files_and_questions(whole: Whole) -> No
         process.send_signal(signal.SIGINT)
         assert await asyncio.wait_for(process.wait(), 20) == 0
     assert whole.free() and "Traceback" not in whole.log
+
+
+async def test_json_log_is_complete_and_private(whole: Whole) -> None:
+    write_private(whole.root / "settings.toml", b'[log]\nformat = "json"\n')
+    async with whole.started(ready='"event": "ready"'):
+        second = await asyncio.to_thread(whole.run, "start", whole.name)
+        assert second.returncode == 1
+    events = [json.loads(line) for line in whole.log.splitlines()]  # nothing else is printed
+    assert {event["component"] for event in events} == {"start", "sync", "bot"}
+    for event in events:
+        assert event["instance"] == whole.name and event["level"] in ("info", "error")
+        assert datetime.fromisoformat(event["timestamp"]).utcoffset() == timedelta(0)
+    [cycle, *_] = [event for event in events if event["event"] == "sync ok"]
+    assert cycle["chats"] == 2 and cycle["received"] > 0 and cycle["next_in_s"] == 300
+    assert [e["code"] for e in events if e["level"] == "error"] == ["session_busy"]
+    for secret in ("API-314", "Разработка", "channel:", whole.api.token, str(whole.root)):
+        assert secret not in whole.log
 
 
 async def test_two_instances_run_side_by_side(whole: Whole) -> None:
@@ -146,7 +168,7 @@ async def test_failure_of_one_part_is_visible_and_stops_the_rest(whole: Whole) -
         [bot] = [p for p in psutil.Process(process.pid).children() if "bot" in p.cmdline()]
         bot.kill()
         assert await asyncio.wait_for(process.wait(), 20) == 1
-        assert "bot ended with code -9" in whole.log
+        assert "part=bot code=-9" in whole.log
     assert whole.free()
 
 

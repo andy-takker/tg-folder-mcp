@@ -133,7 +133,7 @@ class Broker:
         store: IJournal,
         binding: Binding,
         *,
-        report: Callable[[str], None],
+        report: Callable[..., None],  # a code and safe fields
         clock: Callable[[], float] = time.time,
         monotonic: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -371,12 +371,12 @@ class Broker:
             raise
         except api.RetryAfter as exc:
             self._flood_until = self._monotonic() + exc.seconds
-            self._report(f"send_rate_limited retry_after_s={exc.seconds}")
+            self._report("send_rate_limited", retry_after_s=exc.seconds)
             raise ToolError("rate_limited", retry_after_s=exc.seconds) from None
         except api.NotSent:
             raise ToolError("network") from None
         except api.ApiError as exc:
-            self._report(f"send_refused {type(exc).__name__}")
+            self._report("send_refused", reason=type(exc).__name__)
             raise ToolError(
                 "bot_unavailable", "Telegram refused the message. The operator must check the bot."
             ) from None
@@ -435,7 +435,7 @@ class Broker:
                     delay = exc.seconds
                 # A conflict may also mean that somebody has set a webhook.
                 verify = verify or isinstance(exc, api.Conflict | api.Unauthorized)
-                self._report(f"poll_failed {type(exc).__name__} retry_in_s={delay}")
+                self._report("poll_failed", reason=type(exc).__name__, retry_in_s=delay)
                 await self._sleep(delay)
                 continue
             if failures:

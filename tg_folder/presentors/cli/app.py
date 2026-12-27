@@ -367,7 +367,9 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Runtime], int]] = {
 
 
 def _fail(code: str, hint: str) -> int:
-    print(f"error: {code}: {hint}", file=sys.stderr)
+    from tg_folder.presentors.log import fail
+
+    fail(code, hint)
     return FAILED
 
 

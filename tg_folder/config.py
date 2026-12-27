@@ -48,6 +48,9 @@ reserve_mb = 512      # disk space that stays free
 [bot]
 enabled = true        # used only after pairing
 label = "{name}"      # shown in front of every question
+
+[log]
+format = "console"    # messages of `start`: "console" for people, "json" for log collectors
 """
 
 
@@ -77,17 +80,23 @@ class BotSettings:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class LogSettings:
+    format: str = field(default="console", metadata={"choices": ("console", "json")})
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Settings:
     sync: SyncSettings = field(default_factory=SyncSettings)
     files: FileSettings = field(default_factory=FileSettings)
     bot: BotSettings = field(default_factory=BotSettings)
+    log: LogSettings = field(default_factory=LogSettings)
 
 
 def _refused(where: str) -> ToolError:
     return ToolError("invalid_argument", f"Check {where} in {SETTINGS}.")
 
 
-def _section[T: (SyncSettings, FileSettings, BotSettings)](
+def _section[T: (SyncSettings, FileSettings, BotSettings, LogSettings)](
     kind: type[T], name: str, data: object
 ) -> T:
     if not isinstance(data, dict):
@@ -103,6 +112,9 @@ def _section[T: (SyncSettings, FileSettings, BotSettings)](
             low, high = bounds
             if not low <= value <= high:
                 raise _refused(f"{name}.{key}: allowed are {low} to {high}")
+        choices = known[key].metadata.get("choices")
+        if choices and value not in choices:
+            raise _refused(f"{name}.{key}: allowed are {' and '.join(choices)}")
     return kind(**data)
 
 
@@ -111,12 +123,13 @@ def parse_settings(text: str) -> Settings:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
         raise ToolError("invalid_argument", f"{SETTINGS} is not valid TOML.") from None
-    if data.keys() - {"sync", "files", "bot"}:
+    if data.keys() - {"sync", "files", "bot", "log"}:
         raise _refused("the section names")
     return Settings(
         sync=_section(SyncSettings, "sync", data.get("sync", {})),
         files=_section(FileSettings, "files", data.get("files", {})),
         bot=_section(BotSettings, "bot", data.get("bot", {})),
+        log=_section(LogSettings, "log", data.get("log", {})),
     )
 
 

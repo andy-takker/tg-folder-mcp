@@ -5,12 +5,9 @@
             "bot", "run", "--state", str(state), "--socket", str(sock)]
     process = subprocess.Popen(argv, env=env, cwd=repo_root, stderr=subprocess.PIPE)
 
-`bot: ready` on stderr means that the socket accepts requests. SIGTERM ends the process with
-code 0. Prepare `state` with `tests.support.bot_api.pair(state, stub)`; the directory of the socket
-must exist with mode 0700 and the path must stay under about 100 bytes.
-
-TGF_FAKE_BOT_CLOCK optionally names a file with seconds to add to the wall clock. It is read on
-every access, so a test can expire questions and answers in a running process.
+`ready component=bot` on stderr means that the socket accepts requests. SIGTERM ends the process
+with code 0. Prepare `state` with `tests.support.bot_api.pair(state, stub)`; the directory of the
+socket must exist with mode 0700 and the path must stay under about 100 bytes.
 """
 
 import argparse

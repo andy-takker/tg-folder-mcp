@@ -913,8 +913,8 @@ async def test_single_run(bench: Bench, capsys: pytest.CaptureFixture[str]) -> N
     output = capsys.readouterr()
     lines = output.err.splitlines()
     assert output.out == "" and len(lines) == 2
-    assert lines[0].startswith("sync ok chats=2 ") and "stored=8" in lines[0]
-    assert lines[1].startswith("sync failed code=network ")
+    assert "sync ok " in lines[0] and "chats=2 " in lines[0] and "stored=8 " in lines[0]
+    assert "sync failed " in lines[1] and "code=network " in lines[1]
     for secret in ("channel", "101", "Разработка", "API", "9001", "profile-1"):
         assert secret not in output.err
 

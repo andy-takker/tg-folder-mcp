@@ -4,11 +4,12 @@ import asyncio
 import contextlib
 import signal
 import sqlite3
-import sys
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+
+import structlog
 
 from tg_folder.adapters.index.writer import IndexWriter
 from tg_folder.adapters.storage.downloads import Downloads
@@ -18,13 +19,24 @@ from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
 from tg_folder.domains.entities.profile import Profile
 from tg_folder.domains.interfaces.source import ISource
 from tg_folder.domains.use_cases.sync_index import Cycle, erase
+from tg_folder.presentors import log
 from tg_folder.runtime import Runtime
 
 ERASE_RETRY = 5.0
+logger = structlog.get_logger()
 
 
-async def _attempt(cycle: Cycle, writer: IndexWriter) -> ToolError | None:
-    """Run one cycle and print its summary. Expected failures are returned, not raised."""
+def _is_final(error: ToolError | None) -> bool:
+    """Only `init` can help with a lost session, and it needs the session lock."""
+    return error is not None and error.code == "auth_required"
+
+
+def _pause(watch: int, error: ToolError | None) -> int:
+    return max(watch, (error.retry_after_s or 0) if error else 0)
+
+
+async def _attempt(cycle: Cycle, writer: IndexWriter, watch: int | None) -> ToolError | None:
+    """Run one cycle and log its summary. Expected failures are returned, not raised."""
     started = time.monotonic()
     error: ToolError | None = None
     try:
@@ -43,17 +55,24 @@ async def _attempt(cycle: Cycle, writer: IndexWriter) -> ToolError | None:
     except sqlite3.Error:
         error = error or ToolError("index_unavailable")
     report = cycle.report
-    outcome = "ok" if error is None else f"failed code={error.code}"
-    if error is not None and error.retry_after_s is not None:
-        outcome += f" retry_after_s={error.retry_after_s}"
-    print(
-        f"sync {outcome} chats={report.chats} received={report.received} stored={report.stored}"
-        f" deleted={report.deleted} failed_requests={report.failed}"
-        f" incomplete_chats={report.pending} flood_wait_s={report.waited}"
-        f" seconds={time.monotonic() - started:.1f}",
-        file=sys.stderr,
-        flush=True,
-    )
+    fields: dict[str, object] = {
+        "chats": report.chats,
+        "received": report.received,
+        "stored": report.stored,
+        "deleted": report.deleted,
+        "failed_requests": report.failed,
+        "incomplete_chats": report.pending,
+        "flood_wait_s": report.waited,
+        "seconds": round(time.monotonic() - started, 1),
+    }
+    if watch is not None and not _is_final(error):
+        fields["next_in_s"] = _pause(watch, error)
+    if error is None:
+        logger.info("sync ok", **fields)
+    else:
+        if error.retry_after_s is not None:
+            fields = {"retry_after_s": error.retry_after_s} | fields
+        logger.warning("sync failed", code=error.code, **fields)
     return error
 
 
@@ -161,6 +180,7 @@ async def run_sync(
     Returns 1 when a single run failed or was interrupted, or when the account must sign in again.
     Problems before the first cycle are raised as ToolError or UnsafePath.
     """
+    log.configure("sync")
     with (
         owned_profile(profile_dir) as profile,
         IndexWriter(
@@ -190,15 +210,14 @@ async def run_sync(
                 )
             while True:
                 cycle = Cycle(source, profile, writer, runtime.clock, runtime.sync_interval)
-                attempt = _attempt(cycle, writer)
+                attempt = _attempt(cycle, writer, watch)
                 error = await _until_stopped(stop, attempt)
                 if watch is None:
                     return int(stop.is_set() or error is not None)
                 if stop.is_set():
                     return 0
-                if error is not None and error.code == "auth_required":
-                    return 1  # only `init` can help, and it needs the session lock
-                pause = max(watch, (error.retry_after_s or 0) if error else 0)
+                if _is_final(error):
+                    return 1
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), pause)
+                    await asyncio.wait_for(stop.wait(), _pause(watch, error))
                     return 0

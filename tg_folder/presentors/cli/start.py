@@ -7,20 +7,19 @@ the other is stopped too, so that a failure is visible instead of leaving half o
 import asyncio
 import os
 import signal
-import sys
+
+import structlog
 
 from tg_folder.adapters.storage.private_files import OwnerLock, make_private_dir
 from tg_folder.adapters.storage.profile import owned_profile
 from tg_folder.config import Instance
 from tg_folder.domains.entities.errors import ToolError
+from tg_folder.presentors import log
 from tg_folder.presentors.cli.access import bot_peer, set_excluded
 from tg_folder.runtime import SUPERVISED, Runtime
 
 STOP_S = 20
-
-
-def _report(line: str) -> None:
-    print(f"start: {line}", file=sys.stderr, flush=True)
+logger = structlog.get_logger()
 
 
 def commands(instance: Instance) -> dict[str, list[str]]:
@@ -46,20 +45,25 @@ async def run_start(instance: Instance, runtime: Runtime) -> int:
     if not instance.signed_in:
         raise ToolError("auth_required", f"Run `tg-folder setup {instance.name}` first.")
     wanted = commands(instance)
+    form = instance.settings().log.format
+    log.configure("start", form, instance.name)
+    environment = os.environ | {SUPERVISED: instance.name, log.LOG_FORMAT: form}
     lock = OwnerLock(make_private_dir(instance.run) / "start.lock")
     with lock:  # two starts could otherwise take one part each, and both would fail
         if own := bot_peer(instance):
             with owned_profile(instance.private) as profile:
                 set_excluded(instance, profile, profile.excluded | {own})
-        return await _supervise(instance.name, wanted, runtime)
+        return await _supervise(wanted, runtime, environment)
 
 
-async def _supervise(name: str, wanted: dict[str, list[str]], runtime: Runtime) -> int:
+async def _supervise(
+    wanted: dict[str, list[str]], runtime: Runtime, environment: dict[str, str]
+) -> int:
     stop, loop = asyncio.Event(), asyncio.get_running_loop()
     # A closed terminal window sends SIGHUP.
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         loop.add_signal_handler(number, stop.set)
-    _report(f"{name}: {', '.join(wanted)}. Press Ctrl+C to stop.")
+    logger.info("starting", parts=", ".join(wanted), stop_with="Ctrl+C")
     running: dict[str, asyncio.subprocess.Process] = {}
     try:
         for part, arguments in wanted.items():
@@ -69,7 +73,7 @@ async def _supervise(name: str, wanted: dict[str, list[str]], runtime: Runtime) 
                 *runtime.command,
                 *arguments,
                 stdin=asyncio.subprocess.PIPE,  # its end tells them that this process is gone
-                env=os.environ | {SUPERVISED: "1"},
+                env=environment,
                 process_group=0,
             )
         ended = [asyncio.create_task(process.wait()) for process in running.values()]
@@ -77,7 +81,7 @@ async def _supervise(name: str, wanted: dict[str, list[str]], runtime: Runtime) 
         await asyncio.wait([*ended, stopping], return_when=asyncio.FIRST_COMPLETED)
         for part, process in running.items():
             if process.returncode is not None:
-                _report(f"{part} ended with code {process.returncode}; stopping the rest")
+                logger.error("part ended, stopping the rest", part=part, code=process.returncode)
         return 0 if stop.is_set() else 1
     finally:
         await _stop(running)
@@ -96,4 +100,4 @@ async def _stop(running: dict[str, asyncio.subprocess.Process]) -> None:
             if process.returncode is None:
                 process.kill()
                 await process.wait()
-    _report("stopped")
+    logger.info("stopped")

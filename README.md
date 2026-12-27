@@ -64,6 +64,7 @@ tg-folder start work
 | Hide a chat of the folder from the agent, or show it again | Stop `start`, run `tg-folder chats work`. Hidden messages leave the index at once. The list also says why a chat is skipped, for example because its content is protected |
 | Update interval, history, file limits, bot label, switching files or the bot off | `tg-folder settings work` prints the values and the path of `settings.toml`. Edit the file |
 | How far back the agent can search | `history_days` in `settings.toml`, 14 by default, for example 90 or 180. Each instance has its own value. More days mean a longer first load |
+| JSON logs | `format = "json"` in the `[log]` section of `settings.toml`. Every line then is one event with a UTC time, a level and the fields. For `sync` and `bot run` without `start` set `TG_FOLDER_LOG=json` |
 | Another account or a lost session | `tg-folder setup work --sign-in-again` |
 | Another bot or owner | `tg-folder setup work --pair-again` |
 | Different folders for work and private life | `tg-folder setup personal` and `tg-folder start personal`. Put `serve work` into one client profile and `serve personal` into the other. Each has its own sign-in, index, settings and bot; the Telegram account may be the same |

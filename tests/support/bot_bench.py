@@ -43,7 +43,7 @@ class Bench:
                 client,
                 store,
                 binding,
-                report=self.reports.append,
+                report=lambda event, **fields: self.reports.append(f"{event} {fields}"),
                 clock=lambda: self.now,
                 sleep=self._sleep,
             )

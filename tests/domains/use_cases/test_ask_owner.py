@@ -435,7 +435,7 @@ async def test_answers_stay_readable_while_the_api_is_down(bench: Bench) -> None
         )
         await bench.ask()
         await bench.processed(bench.stub.say("wake the poll"))
-    assert "poll_restored" in bench.reports
+    assert any("poll_restored" in line for line in bench.reports)
     assert max(bench.slept) <= 60
 
 

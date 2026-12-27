@@ -265,7 +265,7 @@ class Bot:
         assert self.process.stderr is not None
         for line in self.process.stderr:
             self.errors += line
-            if line == "bot: ready\n":
+            if "ready component=bot" in line:
                 return self
         raise AssertionError("the bot did not start")
 
@@ -321,7 +321,7 @@ async def test_a_foreign_poller_is_reported_without_stopping(home: Path, stub: B
     asked = await bot.call("ask", op_id="a" * 32, label="demo", question="go on?")
     assert asked["status"] == "pending"
     assert bot.finish() == 0
-    assert "poll_failed Conflict retry_in_s=2" in bot.errors
+    assert "reason=Conflict retry_in_s=2" in bot.errors
 
 
 def test_a_foreign_webhook_stops_the_start_and_stays(home: Path, stub: BotApiStub) -> None:
