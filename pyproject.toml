@@ -89,6 +89,7 @@ only-include = [
     "README.md",
     "README.ru.md",
     "SECURITY.md",
+    "server.json",
     "uv.lock",
     ".python-version",
 ]

@@ -37,6 +37,7 @@ SDIST_TOP = {
     "examples",
     "fixtures",
     "pyproject.toml",
+    "server.json",
     "tests",
     "tg_folder",
     "uv.lock",

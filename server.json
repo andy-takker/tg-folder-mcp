@@ -15,6 +15,13 @@
       "identifier": "tg-folder-mcp",
       "version": "0.1.0",
       "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--python",
+          "value": "3.14"
+        }
+      ],
       "transport": {
         "type": "stdio"
       },
@@ -35,8 +42,7 @@
         {
           "name": "TG_FOLDER_HOME",
           "description": "Directory of the instances, only when it was changed for setup.",
-          "format": "filepath",
-          "isRequired": false
+          "format": "filepath"
         }
       ]
     }
