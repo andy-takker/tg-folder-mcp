@@ -738,7 +738,7 @@ async def test_overdue_messages_return_quickly_after_a_long_pause(
     only(bench.world, B)
     flood_history(bench.world, B, 500)
     await bench.cycle()
-    for pause, requests in ((3600, 10), (DAY, 40)):
+    for pause, requests in ((3600, 10), (DAY, 25), (300, 15)):
         bench.world.now += pause
         bench.world.calls.clear()
         await bench.cycle()
@@ -1000,6 +1000,33 @@ async def test_message_requests_are_spread_evenly(bench: Bench) -> None:
     # The schedule is fixed, so a request that starts late may shorten the next gap a little.
     assert len(gaps) >= 4 and min(gaps) > 0.015
     assert times[-1] - times[0] >= 0.03 * len(gaps) * 0.95
+
+
+async def test_checks_by_id_are_rare_and_run_between_other_requests(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every fourth one in half a minute cost 25 seconds of FloodWait, in every cycle."""
+    monkeypatch.setattr("tg_folder.adapters.index.writer.BATCH", 1)
+    peers = [Peer("channel", i) for i in range(1, 26)]
+    for peer in peers:
+        bench.world.chats[peer] = ChatInfo(peer, "x")
+    only(bench.world, *peers)
+    for peer in peers:
+        flood_history(bench.world, peer, 3)
+    await bench.cycle()
+    bench.world.now += 3600
+    times: dict[str, list[float]] = {"history": [], "get": []}
+
+    def note(name: str) -> None:
+        if name in times:
+            times[name].append(time.monotonic())
+
+    bench.world.hook = note
+    with writer_for(bench) as writer:
+        await Cycle(bench.source, bench.profile, writer, bench.now, 0.02).run()
+    gaps = [later - earlier for earlier, later in itertools.pairwise(times["get"])]
+    assert len(gaps) >= 3 and min(gaps) > 0.02 * 6 * 0.8
+    assert sum(moment < times["history"][-1] for moment in times["get"]) >= 3
 
 
 async def test_watch_ends_when_the_account_is_lost(bench: Bench) -> None:
