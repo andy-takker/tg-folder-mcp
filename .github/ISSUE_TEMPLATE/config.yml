@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnerability / Уязвимость
+    url: https://github.com/andy-takker/tg-folder-mcp/security
+    about: Report it privately, not in an issue. / Сообщите приватно, не через issue.
+  - name: Documentation / Документация
+    url: https://andy-takker.github.io/tg-folder-mcp/
+    about: Setup, settings and every error code. / Настройка, параметры и все коды ошибок.

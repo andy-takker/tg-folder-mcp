@@ -1,0 +1,28 @@
+name: Idea / Идея
+description: Suggest an improvement / Предложить улучшение
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never post bot tokens, session files, API hashes, chat content, chat titles or names of people and companies.** Use invented examples.
+
+        **Не публикуйте токены ботов, файлы сессии, API hash, содержимое и названия чатов, имена людей и компаний.** Примеры придумайте.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is difficult now / Что сейчас неудобно
+      description: Describe the situation, not only the solution. / Опишите ситуацию, а не только решение.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would help / Что помогло бы
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private data / Личные данные
+      options:
+        - label: This text contains no tokens, session data, API hashes, chat content or real names. / Здесь нет токенов, данных сессии, API hash, содержимого чатов и настоящих имён.
+          required: true

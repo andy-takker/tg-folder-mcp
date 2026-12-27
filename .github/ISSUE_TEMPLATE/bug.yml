@@ -1,0 +1,55 @@
+name: Bug / Ошибка
+description: Something does not work as described / Что-то работает не так, как описано
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never post bot tokens, session files, API hashes, chat content, chat titles or names of people and companies.**
+        This page is public. If a secret slipped in, revoke it: editing the issue is not enough.
+        Report a vulnerability [privately](https://github.com/andy-takker/tg-folder-mcp/security) instead.
+
+        **Не публикуйте токены ботов, файлы сессии, API hash, содержимое и названия чатов, имена людей и компаний.**
+        Страница публичная. Если секрет всё же попал сюда, отзовите его: отредактировать issue недостаточно.
+        Об уязвимости сообщите [приватно](https://github.com/andy-takker/tg-folder-mcp/security).
+
+        [Troubleshooting](https://andy-takker.github.io/tg-folder-mcp/troubleshooting/) ·
+        [Решение проблем](https://andy-takker.github.io/tg-folder-mcp/ru/troubleshooting/)
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / Что произошло
+      description: What you did, what you expected, and what you saw. Replace real names with invented ones. / Что вы сделали, чего ждали и что увидели. Настоящие названия замените выдуманными.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `tg-folder doctor NAME` / Вывод `tg-folder doctor NAME`
+      description: It contains no names, texts or secrets. / В нём нет имён, текстов и секретов.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log / Последние строки лога
+      description: From the terminal with `tg-folder start`, or from `tg-folder autostart status NAME`. Remove the path with your user name. / Из терминала с `tg-folder start` или из `tg-folder autostart status NAME`. Уберите путь с вашим именем пользователя.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: System / Система
+      placeholder: macOS 27, Apple Silicon
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and its version / MCP-клиент и его версия
+      placeholder: Claude Code 2.1.358
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private data / Личные данные
+      options:
+        - label: This report contains no tokens, session data, API hashes, chat content or real names. / Здесь нет токенов, данных сессии, API hash, содержимого чатов и настоящих имён.
+          required: true

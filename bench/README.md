@@ -1,7 +1,8 @@
 # Benchmark
 
-Measures the metrics of requirements section 6 with synthetic data only, through a real MCP stdio
-client. No Telegram account or Bot API token is used.
+Measures start time, latency, memory, CPU and sizes with synthetic data only, through a real MCP
+stdio client. No Telegram account or Bot API token is used. It needs Docker unless you pass
+`--no-docker`.
 
 ```sh
 uv sync --locked --all-extras
@@ -37,7 +38,7 @@ override either preset. `--no-docker` skips the image build and container cold s
   world (`--live-messages`), and its latency contains no network time.
 - One process owns a live session, so there is no four-client live scenario.
 - `uss` needs privileges on macOS and `pss` exists only on Linux; unavailable values are empty.
-- The requirements set the targets for Linux with 2 CPUs and 4 GiB RAM. Run it there (or record
-  the machine) before quoting a result.
+- The targets were set for Linux with 2 CPUs and 4 GiB RAM. Run it there (or record the machine)
+  before quoting a result.
 - The base install includes `cryptography`, usually its heaviest package, through the MCP SDK's
   `pyjwt[crypto]` dependency.
