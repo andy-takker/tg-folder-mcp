@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+MAX_HISTORY_DAYS = 3650  # only a sanity bound: the depth is a setting of each instance
 BATCH = 100
 
 

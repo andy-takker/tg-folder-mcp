@@ -12,6 +12,7 @@ from typing import Any
 
 from tg_folder.domains.entities.arguments import ChatsArgs, ContextArgs, RecentArgs, SearchArgs
 from tg_folder.domains.entities.errors import ToolError
+from tg_folder.domains.entities.index import MAX_HISTORY_DAYS
 from tg_folder.domains.entities.telegram import (
     GENERAL_TOPIC,
     ChatInfo,
@@ -26,7 +27,7 @@ from tg_folder.domains.services.text_query import Query, excerpt
 
 GROUP = 8
 DAY = 86_400
-MAX_WINDOW = 31 * DAY
+MAX_WINDOW = MAX_HISTORY_DAYS * DAY
 RECENT_WINDOW = DAY
 SEARCH_WINDOW = 14 * DAY
 MAX_TIME = 253_402_300_799  # 9999-12-31, the last moment RFC 3339 can express
@@ -130,7 +131,7 @@ def _check_window(since: int, until: int) -> None:
     if not 0 <= since < until <= MAX_TIME:
         raise ToolError("invalid_argument", "since must be earlier than until.")
     if until - since > MAX_WINDOW:
-        raise ToolError("invalid_argument", "The window is limited to 31 days.")
+        raise ToolError("invalid_argument", f"The window is limited to {MAX_HISTORY_DAYS} days.")
 
 
 def _is_clipped(since: int, until: int, lower: int) -> bool:

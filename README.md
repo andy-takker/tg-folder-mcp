@@ -63,6 +63,7 @@ tg-folder start work
 | Another Telegram folder | Stop `start`, run `tg-folder folder work`. No new sign-in. The index of the old folder is deleted |
 | Hide a chat of the folder from the agent, or show it again | Stop `start`, run `tg-folder chats work`. Hidden messages leave the index at once. The list also says why a chat is skipped, for example because its content is protected |
 | Update interval, history, file limits, bot label, switching files or the bot off | `tg-folder settings work` prints the values and the path of `settings.toml`. Edit the file |
+| How far back the agent can search | `history_days` in `settings.toml`, 14 by default, for example 90 or 180. Each instance has its own value. More days mean a longer first load |
 | Another account or a lost session | `tg-folder setup work --sign-in-again` |
 | Another bot or owner | `tg-folder setup work --pair-again` |
 | Different folders for work and private life | `tg-folder setup personal` and `tg-folder start personal`. Put `serve work` into one client profile and `serve personal` into the other. Each has its own sign-in, index, settings and bot; the Telegram account may be the same |
@@ -99,7 +100,7 @@ The examples raise the limit to 1860 seconds so that `tg_wait` can wait up to 30
 |---|---|
 | `tg_chats` | Chats available in the folder |
 | `tg_recent` | Latest messages, the last 24 hours by default |
-| `tg_search` | Text search, the last 14 days by default |
+| `tg_search` | Text search, the last 14 days by default, any kept period on request |
 | `tg_context` | A message with its neighbours in the same topic |
 | `tg_attachments`, `tg_download`, `tg_transfer` | With downloads enabled |
 | `tg_notify`, `tg_ask`, `tg_wait` | With the bot enabled |

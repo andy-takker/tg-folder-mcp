@@ -30,10 +30,10 @@ def test_new_settings_file_holds_the_defaults() -> None:
 def test_settings_of_the_operator_survive_and_may_be_partial() -> None:
     instance = new_instance("work")
     instance.create()
-    instance.settings_file.write_text("[sync]\nhistory_days = 30\n[files]\nenabled = false\n")
+    instance.settings_file.write_text("[sync]\nhistory_days = 180\n[files]\nenabled = false\n")
     instance.create()
     settings = instance.settings()
-    assert (settings.sync.history_days, settings.sync.interval_s) == (30, 300)
+    assert (settings.sync.history_days, settings.sync.interval_s) == (180, 300)
     assert not settings.files.enabled and settings.bot.enabled
 
 
@@ -42,7 +42,7 @@ def test_settings_of_the_operator_survive_and_may_be_partial() -> None:
     [
         "[sync]\ninterval_s = 5",
         "[sync]\ninterval_s = 601",  # the reader would lose access between two cycles
-        "[sync]\nhistory_days = 32",
+        "[sync]\nhistory_days = 3651",
         '[sync]\nhistory_days = "14"',
         "[sync]\nhistory_days = true",
         "[files]\nenabled = 1",

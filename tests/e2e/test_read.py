@@ -351,3 +351,22 @@ async def test_25_chats_are_walked_by_groups(stack: Stack, mode: str) -> None:
             cursor = {"cursor": found["next_cursor"]}
         assert calls == 4 and sorted(seen) == chats
         assert not found["partial"]
+
+
+async def test_a_longer_history_makes_old_messages_searchable(stack: Stack) -> None:
+    old = {"date": "2025-08-01T10:00:00Z", "text": "OLDKEY-7 from last summer"}
+    stack.data["messages"].append({"chat": "channel:101", "message_id": "1", **old})
+    stack.write()
+    window = {"query": "OLDKEY-7", "since": "2025-07-20T00:00:00Z"}
+    prepare(stack, "indexed")
+    async with stack.client("indexed") as client:
+        before = await client.call("tg_search", **window)
+        assert before["items"] == [] and "history_gap" in before["reasons"]
+        days = ("--retention-days", 180)
+        done = await asyncio.to_thread(
+            stack.run, "sync", "--profile", stack.private, "--index", stack.index, *days
+        )
+        assert done.returncode == 0, done.stderr
+        after = await client.call("tg_search", **window)  # the server was not restarted
+        assert ids(after) == [("channel:101", "1")] and not after["reasons"]
+        assert ids(await client.call("tg_search", query="OLDKEY-7")) == []  # 14 days by default

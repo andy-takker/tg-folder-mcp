@@ -70,7 +70,7 @@ def usage_error(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
         ("sync --profile p --index i --quota-bytes 5", "need --downloads"),
         ("serve --mode live --profile p --max-file-bytes 5", "need --downloads"),
         ("serve --mode indexed --index i --reserve-bytes 5", "need --downloads"),
-        ("sync --profile p --index i --retention-days 32", "check --retention-days"),
+        ("sync --profile p --index i --retention-days 3651", "check --retention-days"),
         ("sync --profile p --index i --retention-days 0", "check --retention-days"),
         ("sync --profile p --index i --watch 0", "check --watch"),
         ("sync --prof p --index i", "required: --profile"),

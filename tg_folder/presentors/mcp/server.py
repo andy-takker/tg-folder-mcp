@@ -119,7 +119,7 @@ READ_TOOLS = [
     ),
     _tool(
         "tg_recent",
-        "Latest message excerpts, by default for the last 24 hours, at most 31 days, since"
+        "Latest message excerpts, by default for the last 24 hours, since"
         " inclusive, until exclusive. The newest message of each active chat comes first."
         + _PAGING,
         {**_WINDOW, "limit": _integer(1, 20, 12), "cursor": _CURSOR},
@@ -127,8 +127,8 @@ READ_TOOLS = [
     _tool(
         "tg_search",
         "Find messages containing every word of a plain-text query, by default in the last 14"
-        " days, at most 31 days. Keys such as API-314 or !42 match exactly, words of 4 or more"
-        " letters match by prefix. No operators or morphology. Exact phrases come first,"
+        " days; set since to look further back. Keys such as API-314 or !42 match exactly,"
+        " words of 4 or more letters match by prefix. No operators or morphology. Exact phrases come first,"
         " but with until the order is strictly newest first." + _PAGING,
         {
             "query": {"type": "string", "minLength": 1, "maxLength": 160},

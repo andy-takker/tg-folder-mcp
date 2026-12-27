@@ -155,7 +155,7 @@ async def test_window_is_half_open_and_ties_are_ordered() -> None:
         {"since": "2026-01-15T11:00:00Z", "until": "2026-01-15T11:00:00Z"},
         {"since": "2026-01-15T11:00:00Z", "until": "2026-01-14T11:00:00Z"},
         {"since": "2026-01-16T00:00:00Z"},
-        {"since": "2025-12-01T00:00:00Z"},
+        {"since": "2015-07-01T00:00:00Z"},
         {"until": "0001-01-01T00:00:00Z"},
         {"until": "9999-12-31T23:59:59-10:00"},
     ],
@@ -635,9 +635,9 @@ async def test_documented_windows_and_text_sizes() -> None:
     found = await ask(backend, "search", query="слово")
     assert recent["coverage"]["since"] == "2026-01-14T12:00:00Z"
     assert found["coverage"]["since"] == "2026-01-01T12:00:00Z"
-    longest = {"since": "2025-12-15T12:00:00Z"}
+    longest = {"since": "2016-01-18T12:00:00Z"}
     assert await ask(backend, "recent", **longest)
-    longer = {"since": "2025-12-15T11:59:59Z"}
+    longer = {"since": "2016-01-18T11:59:59Z"}
     assert (await refused(backend, "recent", **longer)).code == "invalid_argument"
     around = await ask(backend, "context", chat="channel:1001", message_id="1")
     assert 230 <= len(recent["items"][0]["text"]) <= 240

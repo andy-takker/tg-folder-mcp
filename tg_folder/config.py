@@ -24,6 +24,7 @@ from tg_folder.adapters.storage.private_files import (
 from tg_folder.adapters.storage.profile import CONFIG
 from tg_folder.domains.entities.download import Limits
 from tg_folder.domains.entities.errors import ToolError
+from tg_folder.domains.entities.index import MAX_HISTORY_DAYS
 
 HOME = "TG_FOLDER_HOME"
 SETTINGS = "settings.toml"
@@ -36,7 +37,7 @@ _TEMPLATE = """\
 
 [sync]
 interval_s = 300      # pause between two updates of the index; at most 600
-history_days = 14     # how much history is kept, 1 to 31
+history_days = 14     # how much history is kept, 1 to 3650; more means a longer first load
 
 [files]
 enabled = true        # downloads on request of the agent
@@ -54,7 +55,7 @@ label = "{name}"      # shown in front of every question
 class SyncSettings:
     # The reader stops 900 seconds after the last check of access.
     interval_s: int = field(default=300, metadata={"range": (10, 600)})
-    history_days: int = field(default=14, metadata={"range": (1, 31)})
+    history_days: int = field(default=14, metadata={"range": (1, MAX_HISTORY_DAYS)})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

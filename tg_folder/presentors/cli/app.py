@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Never
 
 from tg_folder.adapters.storage.private_files import UnsafePath, private_umask
 from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
+from tg_folder.domains.entities.index import MAX_HISTORY_DAYS
 from tg_folder.runtime import Runtime, stop_with_supervisor
 
 if TYPE_CHECKING:
@@ -107,7 +108,8 @@ def _parser(*, with_bot: bool) -> Parser:
     sync.add_argument("--profile", type=Path, required=True, metavar="DIR")
     sync.add_argument("--index", type=Path, required=True, metavar="DIR")
     sync.add_argument("--watch", type=_bounded(1), metavar="SECONDS", help="repeat after a pause")
-    sync.add_argument("--retention-days", type=_bounded(1, 31), default=14, metavar="DAYS")
+    days = _bounded(1, MAX_HISTORY_DAYS)
+    sync.add_argument("--retention-days", type=days, default=14, metavar="DAYS")
     sync.add_argument("--downloads", type=Path, metavar="DIR")
     sync.add_argument("--transfer-socket", type=Path, metavar="PATH")
     _add_limits(sync)
