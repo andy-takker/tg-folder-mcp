@@ -28,4 +28,10 @@ test-ci: ##@Test Run the tests
 test-docker: ##@Test Build and check the container images
 	$(VENV)/pytest -m docker
 
-.PHONY: develop install lint-ci ruff ruff-format mypy lint-imports test-ci test-docker
+docs-serve: ##@Docs Show the documentation at http://127.0.0.1:8000
+	uv run --locked --only-group docs mkdocs serve
+
+docs-build: ##@Docs Build the documentation, a broken link is an error
+	uv run --locked --only-group docs mkdocs build --strict
+
+.PHONY: develop install lint-ci ruff ruff-format mypy lint-imports test-ci test-docker docs-serve docs-build

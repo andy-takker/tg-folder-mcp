@@ -11,6 +11,7 @@ from pathlib import Path
 
 import structlog
 
+from tg_folder.adapters.index.last_cycle import save_last_cycle
 from tg_folder.adapters.index.writer import IndexWriter
 from tg_folder.adapters.storage.downloads import Downloads
 from tg_folder.adapters.storage.profile import owned_profile
@@ -20,7 +21,7 @@ from tg_folder.domains.entities.profile import Profile
 from tg_folder.domains.interfaces.source import ISource
 from tg_folder.domains.use_cases.sync_index import Cycle, erase
 from tg_folder.presentors import log
-from tg_folder.runtime import Runtime
+from tg_folder.runtime import Runtime, exit_status
 
 ERASE_RETRY = 5.0
 logger = structlog.get_logger()
@@ -212,12 +213,16 @@ async def run_sync(
                 cycle = Cycle(source, profile, writer, runtime.clock, runtime.sync_interval)
                 attempt = _attempt(cycle, writer, watch)
                 error = await _until_stopped(stop, attempt)
+                if not stop.is_set():
+                    code = error.code if error else None
+                    with contextlib.suppress(OSError):  # it only informs
+                        save_last_cycle(index_dir, int(runtime.clock()), code, cycle.report.waited)
                 if watch is None:
                     return int(stop.is_set() or error is not None)
                 if stop.is_set():
                     return 0
-                if _is_final(error):
-                    return 1
+                if error is not None and _is_final(error):
+                    return exit_status(error.code)
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), _pause(watch, error))
                     return 0

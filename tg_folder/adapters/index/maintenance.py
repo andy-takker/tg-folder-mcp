@@ -6,6 +6,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+from tg_folder.adapters.index.last_cycle import LAST_CYCLE
 from tg_folder.adapters.index.reader import (
     ACCESS_TTL,
     IndexBackend,
@@ -141,7 +142,7 @@ def purge(directory: Path) -> None:
         raise ToolError("index_unavailable", "This directory does not contain an index.")
     with OwnerLock(path / LOCK):
         # While the database exists, an interrupted purge can be repeated.
-        for name in (JOURNAL, DATABASE, SUSPENDED, LOCK):
+        for name in (LAST_CYCLE, JOURNAL, DATABASE, SUSPENDED, LOCK):
             (path / name).unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         path.rmdir()

@@ -16,7 +16,7 @@ from tg_folder.config import Instance
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.presentors import log
 from tg_folder.presentors.cli.access import bot_peer, set_excluded
-from tg_folder.runtime import SUPERVISED, Runtime
+from tg_folder.runtime import NEEDS_OPERATOR, SUPERVISED, Runtime, exit_status
 
 STOP_S = 20
 logger = structlog.get_logger()
@@ -82,7 +82,10 @@ async def _supervise(
         for part, process in running.items():
             if process.returncode is not None:
                 logger.error("part ended, stopping the rest", part=part, code=process.returncode)
-        return 0 if stop.is_set() else 1
+        if stop.is_set():
+            return 0
+        final = any(process.returncode == NEEDS_OPERATOR for process in running.values())
+        return exit_status("auth_required") if final else 1
     finally:
         await _stop(running)
 

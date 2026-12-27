@@ -71,4 +71,6 @@ def run_setup(
     console.show(f"\nAdd this server to your MCP client:\n{client_entry(instance)}")
     console.show(f"\nSettings: {instance.settings_file}")
     console.show(f"Start everything with: tg-folder start {instance.name}")
+    if sys.platform == "darwin":
+        console.show(f"Or start it after every login: tg-folder autostart on {instance.name}")
     return 0

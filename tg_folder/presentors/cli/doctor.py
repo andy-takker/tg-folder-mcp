@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import sqlite3
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from tg_folder.adapters.storage.private_files import (
     UnsafePath,
@@ -20,6 +21,9 @@ from tg_folder.adapters.storage.profile import (
 )
 from tg_folder.domains.entities.errors import HINTS, ToolError
 from tg_folder.domains.entities.profile import Profile
+
+if TYPE_CHECKING:
+    from tg_folder.adapters.index.last_cycle import LastCycle
 
 _INDEX_HINTS = {
     "missing": "There is no index in this directory. Run sync, or demo for synthetic data.",
@@ -102,6 +106,7 @@ def _session_state(profile: Profile) -> str:
 
 
 def _check_index(report: _Report, path: Path, now: float, profile: Profile | None) -> None:
+    from tg_folder.adapters.index.last_cycle import load_last_cycle
     from tg_folder.adapters.index.maintenance import diagnose, read_profile_id
 
     if has_fts5():
@@ -119,6 +124,19 @@ def _check_index(report: _Report, path: Path, now: float, profile: Profile | Non
             report.problem("index", f"{code}: {_INDEX_HINTS.get(code) or HINTS[code]}")
     if profile and read_profile_id(path) not in (None, profile.profile_id):
         report.problem("index.profile", "belongs to another profile")
+    if cycle := load_last_cycle(path):
+        _show_cycle(report, cycle, int(now))
+
+
+def _show_cycle(report: _Report, cycle: LastCycle, now: int) -> None:
+    if cycle.code is None:
+        report.line("sync.last_result", "ok")
+    else:
+        report.problem("sync.last_result", f"{cycle.code}: {HINTS[cycle.code]}")
+    report.line("sync.finished_ago_s", max(0, now - cycle.finished_at))
+    report.line("sync.failures_in_a_row", cycle.failures)
+    report.line("sync.last_ok_ago_s", "never" if cycle.ok_at is None else max(0, now - cycle.ok_at))
+    report.line("sync.flood_wait_s", cycle.flood_wait_s)
 
 
 def run_doctor(profile_dir: Path | None, index_dir: Path | None, now: float) -> int:

@@ -15,6 +15,27 @@ from tg_folder.domains.entities.profile import Profile
 from tg_folder.domains.interfaces.source import ISource
 
 SUPERVISED = "TG_FOLDER_SUPERVISED"
+AUTOSTART = "TG_FOLDER_AUTOSTART"  # set by the launch agent of `autostart`
+NEEDS_OPERATOR = 78  # EX_CONFIG
+# Another attempt ends the same way until a person changes something.
+_FINAL = frozenset(
+    {"auth_required", "invalid_argument", "missing_extra", "refused", "unsafe_path"}
+    | {"unsupported_folder"}
+)
+
+
+def exit_status(code: str) -> int:
+    """Status of a process that ended with this error.
+
+    A part tells `start` whether another attempt makes sense. launchd starts again whatever ends
+    with a failure, so under `autostart` a final error has to look like a success.
+    """
+    if code in _FINAL:
+        if SUPERVISED in os.environ:
+            return NEEDS_OPERATOR
+        if AUTOSTART in os.environ:
+            return 0
+    return 1
 
 
 def stop_with_supervisor() -> None:

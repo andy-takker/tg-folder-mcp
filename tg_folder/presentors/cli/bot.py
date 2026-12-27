@@ -27,7 +27,7 @@ from tg_folder.adapters.storage.private_files import (
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.presentors import log
 from tg_folder.presentors.cli.terminal import Console
-from tg_folder.runtime import stop_with_supervisor
+from tg_folder.runtime import exit_status, stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.adapters.bot_api import BotApi
@@ -95,18 +95,23 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
         print("Cancelled.", file=sys.stderr)
         return 130
     except ToolError as exc:
-        log.fail(exc.code, exc.hint)
+        return _fail(exc.code, exc.hint)
     except (Refused, UnsafePath) as exc:
-        log.fail("refused", str(exc))
+        return _fail("refused", str(exc))
     except ModuleNotFoundError as exc:
         if exc.name != "httpx2":
             raise
-        log.fail("missing_extra", "Install the `bot` extra, for example `uv sync --extra bot`.")
+        hint = "Install the `bot` extra, for example `uv sync --extra bot`."
+        return _fail("missing_extra", hint)
     except sqlite3.Error, OSError:
-        log.fail("io_error", "The state directory or the socket cannot be used.")
+        return _fail("io_error", "The state directory or the socket cannot be used.")
     except Exception as exc:  # a traceback could quote private data
-        log.fail("internal", f"Unexpected {type(exc).__name__}.")
-    return 1
+        return _fail("internal", f"Unexpected {type(exc).__name__}.")
+
+
+def _fail(code: str, hint: str) -> int:
+    log.fail(code, hint)
+    return exit_status(code)
 
 
 def _client(token: str, env: Environment) -> BotApi:

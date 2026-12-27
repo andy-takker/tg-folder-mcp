@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Never
 from tg_folder.adapters.storage.private_files import UnsafePath, private_umask
 from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
 from tg_folder.domains.entities.index import MAX_HISTORY_DAYS
-from tg_folder.runtime import Runtime, stop_with_supervisor
+from tg_folder.runtime import AUTOSTART, Runtime, exit_status, stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.domains.entities.download import Limits
@@ -75,6 +75,10 @@ def _parser(*, with_bot: bool) -> Parser:
     ):
         named = commands.add_parser(command, help=text)
         named.add_argument("name", nargs="?", metavar="NAME", help="may be omitted if only one")
+
+    autostart = commands.add_parser("autostart", help="run `start` after every login, macOS only")
+    autostart.add_argument("action", choices=("on", "off", "status"))
+    autostart.add_argument("name", nargs="?", metavar="NAME", help="may be omitted if only one")
 
     # The commands below name every path themselves; containers and scripts use them.
     init = commands.add_parser("init", help="sign in and choose a folder, interactive only")
@@ -215,7 +219,19 @@ def _start(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.config import find_instance
     from tg_folder.presentors.cli.start import run_start
 
-    return asyncio.run(run_start(find_instance(args.name), runtime))
+    instance = find_instance(args.name)
+    if AUTOSTART in os.environ:
+        from tg_folder.presentors.cli.autostart import trim_log
+
+        trim_log(instance.log_file)
+    return asyncio.run(run_start(instance, runtime))
+
+
+def _autostart(args: argparse.Namespace, runtime: Runtime) -> int:
+    from tg_folder.config import find_instance
+    from tg_folder.presentors.cli.autostart import run_autostart
+
+    return run_autostart(args.action, find_instance(args.name), runtime)
 
 
 def _folder(args: argparse.Namespace, runtime: Runtime) -> int:
@@ -353,6 +369,7 @@ def _bot(args: argparse.Namespace, runtime: Runtime) -> int:
 COMMANDS: dict[str, Callable[[argparse.Namespace, Runtime], int]] = {
     "setup": _setup,
     "start": _start,
+    "autostart": _autostart,
     "folder": _folder,
     "chats": _chats,
     "settings": _settings,
@@ -370,7 +387,7 @@ def _fail(code: str, hint: str) -> int:
     from tg_folder.presentors.log import fail
 
     fail(code, hint)
-    return FAILED
+    return exit_status(code)
 
 
 def _run(argv: list[str], runtime: Runtime) -> int:

@@ -8,7 +8,8 @@ HINTS = {
     "scope_unverified": "Folder access could not be verified. Try later.",
     "unsupported_folder": "Use a folder with explicitly added chats and no dynamic rules.",
     "auth_required": "The operator must sign in again: `tg-folder setup NAME --sign-in-again`.",
-    "session_busy": "Another local process owns this Telegram session. Stop `tg-folder start`.",
+    "session_busy": "Another local process owns this Telegram session. Stop `tg-folder start`"
+    " or run `tg-folder autostart off`.",
     "rate_limited": "Telegram asked to wait. Do not retry earlier.",
     "index_expired": "Folder access was not re-verified. The operator must run `tg-folder start`.",
     "index_unavailable": "The local index cannot be read. The operator should run doctor.",

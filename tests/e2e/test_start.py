@@ -22,6 +22,7 @@ from tg_folder.domains.entities.errors import ToolError
 from tg_folder.domains.entities.telegram import Peer
 from tg_folder.presentors.cli import bot
 from tg_folder.presentors.cli.setup import run_setup
+from tg_folder.runtime import AUTOSTART
 
 READ_TOOLS = {"tg_chats", "tg_context", "tg_recent", "tg_search"}
 
@@ -248,3 +249,21 @@ async def test_pairing_hides_the_dialogue_that_a_collector_has_already_read(
             assert b"DIALOGUE-1" not in (whole.index / "index.sqlite").read_bytes()
         finally:
             whole.close()
+
+
+async def test_autostart_does_not_repeat_what_only_the_operator_can_fix(whole: Whole) -> None:
+    environment = whole.env | {AUTOSTART: "1"}
+    whole.set(auth_lost=True)
+    for expected in (0, 1):  # a success for launchd, a failure in a terminal
+        with whole.stderr.open("a") as log:
+            process = await asyncio.create_subprocess_exec(
+                *whole.argv("start", whole.name), env=environment, cwd=whole.root, stderr=log
+            )
+        assert await asyncio.wait_for(process.wait(), 30) == expected
+        environment = whole.env
+    assert "code=auth_required" in whole.log and whole.free()
+    report = whole.run("doctor", whole.name)
+    assert report.returncode == 1
+    assert "sync.last_result: PROBLEM auth_required" in report.stdout
+    assert "sync.failures_in_a_row: 2" in report.stdout
+    assert "sync.last_ok_ago_s: never" in report.stdout

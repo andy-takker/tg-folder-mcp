@@ -6,6 +6,7 @@ index/          the local text index
 files/          downloaded attachments
 bot/            the bot token and its journal, only after pairing
 run/            sockets between the processes
+logs/           the log of `autostart`
 """
 
 import os
@@ -157,6 +158,11 @@ class Instance:
     @property
     def run(self) -> Path:
         return self.path / "run"
+
+    @property
+    def log_file(self) -> Path:
+        """Written only by `autostart`; `start` in a terminal logs to the terminal."""
+        return self.path / "logs" / "start.log"
 
     @property
     def files_socket(self) -> Path:
