@@ -35,7 +35,7 @@ flowchart TD
 ```
 
 - The **collector** reads the chats of the folder and stores their text in the **index**, a SQLite file on your disk. It checks the folder again every few minutes.
-- The **MCP server** is started by your client. It only reads the index. It has no network access of its own and never opens your Telegram session.
+- The **MCP server** is started by your client. It only reads the index: it makes no network connections and does not open your Telegram session.
 - The **bot** delivers questions of the agent to you and brings your answers back.
 
 One command, `tg-folder start`, runs the collector and the bot. [How it works](how-it-works.md) has the details.
