@@ -4,6 +4,7 @@
 [![Документация](https://github.com/andy-takker/tg-folder-mcp/actions/workflows/docs.yml/badge.svg)](https://andy-takker.github.io/tg-folder-mcp/ru/)
 [![Лицензия: MIT](https://img.shields.io/badge/license-MIT-00796b)](LICENSE)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-00796b)](pyproject.toml)
+[![tg-folder-mcp on Glama](https://glama.ai/mcp/servers/andy-takker/tg-folder-mcp/badges/score.svg)](https://glama.ai/mcp/servers/andy-takker/tg-folder-mcp)
 
 [English](README.md) · **Русский** · [Документация](https://andy-takker.github.io/tg-folder-mcp/ru/)
 
