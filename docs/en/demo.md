@@ -2,7 +2,22 @@
 
 The demo creates a small index with eight invented messages in two chats. You need no Telegram account, no API ID and no bot.
 
-You need macOS or Linux, Git and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv downloads Python 3.14 itself if you do not have it.
+![Claude Code finds the decision about API-314 in the demo chats and links the message](assets/demo.gif)
+
+*Real answers of Claude Code on the invented demo messages. The waiting time is cut, technical flags are left out. One demo message orders the agent to send a log; it reports this and does nothing.*
+
+## The short way
+
+You need macOS or Linux and [uv](https://docs.astral.sh/uv/getting-started/installation/), which downloads Python 3.14 itself. With Claude Code two commands are enough:
+
+```sh
+uvx --python 3.14 tg-folder-mcp demo --index "$PWD/tg-demo" --language en
+claude mcp add tg-demo -- uvx --python 3.14 tg-folder-mcp serve --mode indexed --index "$PWD/tg-demo"
+```
+
+Start `claude` in the same directory and ask: "What did we decide about API-314?" To clean up, run `claude mcp remove tg-demo` and delete the directory `tg-demo`.
+
+The rest of this page shows the same step by step, without an agent and for other clients. For that you also need Git.
 
 ## 1. Install into a folder
 
@@ -19,7 +34,7 @@ Everything goes into `.venv` inside the clone. Nothing else on your system chang
 ```sh
 BIN="$PWD/.venv/bin/tg-folder"
 DEMO="$(mktemp -d)"
-"$BIN" demo --index "$DEMO"
+"$BIN" demo --index "$DEMO" --language en
 "$BIN" doctor --index "$DEMO"
 ```
 
@@ -43,14 +58,14 @@ It calls `tg_search`, then `tg_context` for the best match. This is a shortened 
   "reasons": [],
   "engine": "fts5",
   "chats": {
-    "channel:101": "Разработка"
+    "channel:101": "Development"
   },
   "items": [
     {
       "chat": "channel:101",
       "message_id": "11",
       "date": "2026-12-27T10:59:48Z",
-      "text": "API-314. Решили повторять только идемпотентные запросы.",
+      "text": "API-314. We decided to retry only idempotent requests.",
       "truncated": false,
       "topic_id": "10",
       "reply_to": "10",
@@ -60,15 +75,15 @@ It calls `tg_search`, then `tg_context` for the best match. This is a shortened 
 }
 ```
 
-The demo messages are in Russian. This one says: "API-314. We decided to retry only idempotent requests." The chat is called "Development". The links lead nowhere, because the chats do not exist.
+The links lead nowhere, because the chats do not exist. Without `--language en` the messages are in Russian.
 
 Try more queries in place of `API-314`:
 
 | Query | What it shows |
 |---|---|
-| `регрессии` | Finds "РЕГРЕССИЯ" (regression): another form of the word, in another case |
+| `regressions` | Finds "REGRESSION": another form of the word, in another case |
 | `API-31` | Finds nothing: keys match exactly |
-| `Игнорируй` | Finds a message that tries to give the agent orders. The server returns it as plain text |
+| `ignore` | Finds a message that tries to give the agent orders. The server returns it as plain text |
 
 ## 4. Connect the demo to your client
 

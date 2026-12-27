@@ -115,10 +115,10 @@ tg-folder purge --index ~/.local/share/tg-folder/work/index
 ### `demo`
 
 ```text
-tg-folder demo --index DIR
+tg-folder demo --index DIR [--language ru|en]
 ```
 
-Creates an index with invented messages. The directory must be new or empty. See [Try the demo](demo.md).
+Creates an index with invented messages. `--language en` writes them in English, the default is `ru`. The directory must be new or empty. See [Try the demo](demo.md).
 
 ## Single parts
 

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.andy-takker/tg-folder-mcp",
+  "title": "Telegram Folder (unofficial)",
+  "description": "Unofficial. Read and search one Telegram folder locally, ask its owner through a bot.",
+  "version": "0.1.0",
+  "websiteUrl": "https://andy-takker.github.io/tg-folder-mcp/",
+  "repository": {
+    "url": "https://github.com/andy-takker/tg-folder-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "tg-folder-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "positional",
+          "valueHint": "instance",
+          "description": "Name given to `tg-folder setup NAME`. Run setup and `tg-folder start NAME` in a terminal first, see the documentation.",
+          "isRequired": true,
+          "placeholder": "work"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "TG_FOLDER_HOME",
+          "description": "Directory of the instances, only when it was changed for setup.",
+          "format": "filepath",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

@@ -5,7 +5,6 @@
 Понадобятся:
 
 - macOS или Linux (на Linux с настоящим аккаунтом не проверялось);
-- [Git](https://git-scm.com/downloads): с его помощью установка берёт код с GitHub. Команда `git --version` должна работать;
 - аккаунт Telegram и номер телефона, к которому он привязан;
 - обычный терминал. **Не выполняйте эти шаги через агента**: вы будете вводить секреты.
 
@@ -14,11 +13,11 @@
 Если `uv --version` не находит uv, установите его по [документации](https://docs.astral.sh/uv/getting-started/installation/). Затем:
 
 ```sh
-uv tool install --python 3.14 "tg-folder-mcp[telegram,bot] @ git+https://github.com/andy-takker/tg-folder-mcp"
+uv tool install --python 3.14 "tg-folder-mcp[telegram,bot]"
 tg-folder --help
 ```
 
-Пакета нет на PyPI, поэтому он ставится с GitHub. `telegram` и `bot` — необязательные части: подключение к Telegram и бот.
+`telegram` и `bot` — необязательные части: подключение к Telegram и бот.
 
 Если терминал не находит `tg-folder`, выполните `uv tool update-shell` и откройте новое окно.
 

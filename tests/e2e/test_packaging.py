@@ -275,3 +275,21 @@ def test_base_install_needs_neither_telethon_nor_httpx2(wheel: dict[str, bytes])
     assert not by_extra[""] & {"telethon", "cryptg", "httpx2"}
     assert "telethon" in by_extra["telegram"]
     assert "httpx2" in by_extra["bot"]
+
+
+def test_readme_works_outside_the_repository(wheel: dict[str, bytes]) -> None:
+    (metadata,) = [data for name, data in wheel.items() if name.endswith(".dist-info/METADATA")]
+    readme = BytesParser().parsebytes(metadata).get_payload()
+    assert isinstance(readme, str)
+    targets = re.findall(r"\]\(([^)]+)\)", readme)
+    assert targets and all(target.startswith(("https://", "#")) for target in targets)
+    assert "```mermaid" not in readme
+    # The MCP Registry looks for the name of server.json in this text.
+    server = json.loads((ROOT / "server.json").read_text())
+    assert f"<!-- mcp-name: {server['name']} -->" in readme
+
+
+def test_command_with_the_name_of_the_package(installed: Path) -> None:
+    """`uvx tg-folder-mcp` and the entry of the MCP Registry need it."""
+    done = subprocess.run([installed / "tg-folder-mcp", "--help"], capture_output=True, text=True)
+    assert done.returncode == 0 and "serve" in done.stdout

@@ -9,9 +9,9 @@
 
 Локальный MCP-сервер, через который агент читает текст **одной выбранной вами папки Telegram**, находит, о чём договорились по задаче, и ссылается на сообщение. А если захотите, агент сможет задать вам вопрос через вашего бота и дождаться ответа.
 
-> **Вы:** Что решили по API-314?
->
-> **Агент** (вызывает `tg_search`, затем `tg_context`): Повторять только идемпотентные запросы. Источник: чат «Разработка», сообщение 11, ссылка.
+![Claude Code находит в демо-чатах решение по API-314 и даёт ссылку на сообщение](docs/ru/assets/demo.gif)
+
+*Настоящие ответы Claude Code на выдуманных сообщениях демо. Ожидание вырезано, технические флаги опущены. Одно из сообщений приказывает агенту отправить журнал: он сообщает об этом и ничего не делает.*
 
 ```mermaid
 flowchart TD
@@ -41,27 +41,22 @@ flowchart TD
 
 ## Демо без аккаунта
 
-Нужны [Git](https://git-scm.com/downloads) и [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Нужен [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.14 он скачает сам. Создайте индекс с выдуманными сообщениями и добавьте его в Claude Code:
 
 ```sh
-git clone https://github.com/andy-takker/tg-folder-mcp
-cd tg-folder-mcp
-uv sync --locked --no-dev
-BIN="$PWD/.venv/bin/tg-folder"
-DEMO="$(mktemp -d)"
-"$BIN" demo --index "$DEMO"
-uv run --no-sync python examples/ask.py "$BIN" "$DEMO" API-314
+uvx --python 3.14 tg-folder-mcp demo --index "$PWD/tg-demo"
+claude mcp add tg-demo -- uvx --python 3.14 tg-folder-mcp serve --mode indexed --index "$PWD/tg-demo"
 ```
 
-Последняя команда задаёт серверу вопрос через крошечный MCP-клиент. [Что вы увидите и как подключить демо к своему агенту](docs/ru/demo.md).
+Спросите: «Что решили по API-314?» Чтобы убрать демо, выполните `claude mcp remove tg-demo` и удалите каталог `tg-demo`. [Другие клиенты и проверка без клиента](docs/ru/demo.md).
 
 ## Подключение своей папки
 
 1. Создайте API ID на <https://my.telegram.org>, папку Telegram, в которую чаты добавлены по одному, и, если нужны вопросы, бота в @BotFather. [Пошагово](docs/ru/setup.md).
-2. В обычном терминале, не через агента (Git и uv должны быть установлены):
+2. В обычном терминале, не через агента (uv должен быть установлен):
 
     ```sh
-    uv tool install --python 3.14 "tg-folder-mcp[telegram,bot] @ git+https://github.com/andy-takker/tg-folder-mcp"
+    uv tool install --python 3.14 "tg-folder-mcp[telegram,bot]"
     tg-folder setup work
     tg-folder start work
     ```

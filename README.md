@@ -1,5 +1,7 @@
 # tg-folder-mcp
 
+<!-- mcp-name: io.github.andy-takker/tg-folder-mcp -->
+
 [![CI](https://github.com/andy-takker/tg-folder-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/andy-takker/tg-folder-mcp/actions/workflows/ci.yml)
 [![Documentation](https://github.com/andy-takker/tg-folder-mcp/actions/workflows/docs.yml/badge.svg)](https://andy-takker.github.io/tg-folder-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-00796b)](LICENSE)
@@ -9,9 +11,9 @@
 
 A local MCP server that lets a coding agent read the text of **one Telegram folder you choose**, find what was decided about a ticket, and point to the message. If you want, the agent can also ask you a question through your own bot and wait for the answer.
 
-> **You:** What did we decide about API-314?
->
-> **Agent** (calls `tg_search`, then `tg_context`): Retry only idempotent requests. Source: Development, message 11, with a link.
+![Claude Code finds the decision about API-314 in the demo chats and links the message](docs/en/assets/demo.gif)
+
+*Real answers of Claude Code on the invented demo messages. The waiting time is cut, technical flags are left out. One demo message orders the agent to send a log; it reports this and does nothing.*
 
 ```mermaid
 flowchart TD
@@ -41,27 +43,22 @@ More in [Before you start](docs/en/before-you-start.md). If you are not sure, st
 
 ## Demo without an account
 
-You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/). It downloads Python 3.14 itself. Create an index with invented messages and add it to Claude Code:
 
 ```sh
-git clone https://github.com/andy-takker/tg-folder-mcp
-cd tg-folder-mcp
-uv sync --locked --no-dev
-BIN="$PWD/.venv/bin/tg-folder"
-DEMO="$(mktemp -d)"
-"$BIN" demo --index "$DEMO"
-uv run --no-sync python examples/ask.py "$BIN" "$DEMO" API-314
+uvx --python 3.14 tg-folder-mcp demo --index "$PWD/tg-demo" --language en
+claude mcp add tg-demo -- uvx --python 3.14 tg-folder-mcp serve --mode indexed --index "$PWD/tg-demo"
 ```
 
-The last command asks the server a question through a tiny MCP client. [What you see, and how to connect the demo to your agent](docs/en/demo.md).
+Then ask: "What did we decide about API-314?" Clean up with `claude mcp remove tg-demo` and by deleting `tg-demo`. [Other clients, and a check without any client](docs/en/demo.md).
 
 ## Connect your folder
 
 1. Create an API ID at <https://my.telegram.org>, a Telegram folder with chats added one by one and, if you want questions, a bot in @BotFather. [Step by step](docs/en/setup.md).
-2. In an ordinary terminal, not through an agent (Git and uv must be installed):
+2. In an ordinary terminal, not through an agent (uv must be installed):
 
     ```sh
-    uv tool install --python 3.14 "tg-folder-mcp[telegram,bot] @ git+https://github.com/andy-takker/tg-folder-mcp"
+    uv tool install --python 3.14 "tg-folder-mcp[telegram,bot]"
     tg-folder setup work
     tg-folder start work
     ```

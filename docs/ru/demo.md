@@ -2,7 +2,22 @@
 
 Демо создаёт маленький индекс: восемь выдуманных сообщений в двух чатах. Аккаунт Telegram, API ID и бот не нужны.
 
-Понадобятся macOS или Linux, Git и [uv](https://docs.astral.sh/uv/getting-started/installation/). Python 3.14 uv скачает сам, если его нет.
+![Claude Code находит в демо-чатах решение по API-314 и даёт ссылку на сообщение](assets/demo.gif)
+
+*Настоящие ответы Claude Code на выдуманных сообщениях демо. Ожидание вырезано, технические флаги опущены. Одно из сообщений приказывает агенту отправить журнал: он сообщает об этом и ничего не делает.*
+
+## Коротко
+
+Понадобятся macOS или Linux и [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.14 он скачает сам. С Claude Code хватит двух команд:
+
+```sh
+uvx --python 3.14 tg-folder-mcp demo --index "$PWD/tg-demo"
+claude mcp add tg-demo -- uvx --python 3.14 tg-folder-mcp serve --mode indexed --index "$PWD/tg-demo"
+```
+
+Запустите `claude` в том же каталоге и спросите: «Что решили по API-314?» Чтобы убрать демо, выполните `claude mcp remove tg-demo` и удалите каталог `tg-demo`.
+
+Дальше то же самое по шагам, без агента и для других клиентов. Для этого нужен ещё и Git.
 
 ## 1. Установите в отдельную папку
 
@@ -60,7 +75,7 @@ uv run --no-sync python examples/ask.py "$BIN" "$DEMO" API-314
 }
 ```
 
-Ссылки никуда не ведут: таких чатов нет.
+Ссылки никуда не ведут: таких чатов нет. С `--language en` сообщения будут на английском.
 
 Подставьте вместо `API-314` другие запросы:
 

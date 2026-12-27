@@ -5,7 +5,6 @@ At the end of this page the server reads one folder of your Telegram account. Re
 You need:
 
 - macOS or Linux (on Linux not verified with a real account);
-- [Git](https://git-scm.com/downloads): the installation takes the code from GitHub with it. `git --version` must work;
 - a Telegram account and the phone number it uses;
 - an ordinary terminal. **Do not run these steps through an agent**: you will type secrets.
 
@@ -14,11 +13,11 @@ You need:
 If `uv --version` prints nothing useful, install uv as its [documentation](https://docs.astral.sh/uv/getting-started/installation/) describes. Then:
 
 ```sh
-uv tool install --python 3.14 "tg-folder-mcp[telegram,bot] @ git+https://github.com/andy-takker/tg-folder-mcp"
+uv tool install --python 3.14 "tg-folder-mcp[telegram,bot]"
 tg-folder --help
 ```
 
-The package is not on PyPI, so it is installed from GitHub. `telegram` and `bot` are optional parts: the connection to Telegram and the bot.
+`telegram` and `bot` are optional parts: the connection to Telegram and the bot.
 
 If the shell does not find `tg-folder`, run `uv tool update-shell` and open a new terminal.
 

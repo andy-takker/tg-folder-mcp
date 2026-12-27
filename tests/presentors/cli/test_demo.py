@@ -65,3 +65,20 @@ def test_demo_never_becomes_a_real_index(tmp_path: Path) -> None:
         IndexWriter(tmp_path, profile_id="p", folder_id=7, retention_days=14, clock=lambda: NOW),
     ):
         pass
+
+
+async def test_english_demo_has_the_same_messages(tmp_path: Path) -> None:
+    ids = {}
+    for language in ("ru", "en"):
+        create_demo(tmp_path / language, NOW, language)
+        async with IndexBackend(tmp_path / language, clock=lambda: NOW).view() as view:
+            pieces = await view.recent((A, B), 0, NOW, 50)
+            [found, _] = await view.search((A, B), Query.parse("API-314"), 0, NOW, 5)
+        ids[language] = [(m.peer, m.id, m.date, m.reply_to) for p in pieces for m in p.messages]
+        assert [m.id for m in found.messages] == [11, 10]
+    assert ids["ru"] == ids["en"]
+    texts = "".join(m.text for p in pieces for m in p.messages)
+    assert texts.isascii() and [p.info.title for p in pieces if p.info] == [
+        "Development",
+        "Releases",
+    ]

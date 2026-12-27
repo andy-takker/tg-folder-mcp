@@ -1,0 +1,123 @@
+# A pushed tag X.Y.Z publishes to PyPI, then to GitHub Releases and the MCP Registry.
+# No stored secrets: PyPI and the registry accept the identity of this workflow.
+name: release
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.17"
+          python-version: "3.14"
+          enable-cache: false
+      - name: The tag is on master and every file names this version
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+          test "$(uv version --short)" = "$GITHUB_REF_NAME"
+          grep -qxF "__version__ = \"$GITHUB_REF_NAME\"" tg_folder/__init__.py
+          jq -e --arg v "$GITHUB_REF_NAME" \
+            '.version == $v and all(.packages[]; .version == $v)' server.json
+          grep -qxF "## $GITHUB_REF_NAME" CHANGELOG.md
+      - run: uv sync --locked --all-extras
+      - run: uv run --no-sync pytest
+      - run: uv build --out-dir dist
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tg-folder-mcp/${{ github.ref_name }}/
+    permissions:
+      id-token: write # trusted publishing
+    steps:
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.17"
+          enable-cache: false
+          ignore-empty-workdir: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dist
+          path: dist/
+      # With --check-url a repeated run skips files that are already there.
+      - run: >-
+          uv publish --trusted-publishing always --check-url https://pypi.org/simple/
+          dist/*.whl dist/*.tar.gz
+
+  github:
+    needs: pypi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dist
+          path: dist/
+      - name: Create the release with its part of the changelog
+        run: |
+          awk -v v="## $GITHUB_REF_NAME" '$0 == v {on = 1; next} /^## / {on = 0} on' \
+            CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes-file notes.md dist/*.whl dist/*.tar.gz
+
+  registry:
+    needs: pypi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # proves the owner of the name io.github.andy-takker
+    env:
+      PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.45
+      SHA256: bc5788bfe84a5766eaed844a17116c12dc4ea1e90d840fa2fa723f7561d05a83
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait until PyPI shows the version
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 20 --retry-delay 15 --retry-all-errors
+          "https://pypi.org/pypi/tg-folder-mcp/$GITHUB_REF_NAME/json"
+      - name: Publish to the MCP Registry
+        run: |
+          curl --fail --location --silent --show-error --output publisher.tar.gz \
+            "$PUBLISHER/mcp-publisher_linux_amd64.tar.gz"
+          echo "$SHA256  publisher.tar.gz" | sha256sum --check
+          tar xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing

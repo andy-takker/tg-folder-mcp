@@ -52,6 +52,13 @@ Imports point inwards: adapters and presentors know the domains, never the other
 
 Every page exists in English and Russian under the same file name. Change both. Links between pages are relative and must also work on GitHub, so do not use tabs or `!!!` blocks: GitHub shows them as raw text.
 
+## Release
+
+1. Set the new version with `uv version X.Y.Z`, in `tg_folder/__init__.py` and twice in `server.json`, and add the section `## X.Y.Z` to `CHANGELOG.md`.
+2. When CI on master is green, push the tag: `git tag X.Y.Z && git push origin X.Y.Z`.
+
+The workflow `release.yml` compares the versions, runs the tests and publishes to PyPI, GitHub Releases and the [MCP Registry](https://registry.modelcontextprotocol.io). It needs no stored secrets: PyPI trusts this workflow and the environment `pypi`. A version on PyPI can never be replaced.
+
 ## Design notes
 
 The internal notes are in Russian:

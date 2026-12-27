@@ -70,4 +70,4 @@
 
 ## Есть ли пакет на PyPI?
 
-Нет. Ставьте его [с GitHub](setup.md#1-установите-uv-и-команду).
+Да, [tg-folder-mcp](https://pypi.org/project/tg-folder-mcp/). См. [«Установите uv и команду»](setup.md#1-установите-uv-и-команду).

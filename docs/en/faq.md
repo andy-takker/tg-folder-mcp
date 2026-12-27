@@ -70,4 +70,4 @@ No. The server relies on functions of macOS and Linux. WSL has not been tried.
 
 ## Is it on PyPI?
 
-No. Install it [from GitHub](setup.md#1-install-uv-and-the-command).
+Yes, as [tg-folder-mcp](https://pypi.org/project/tg-folder-mcp/). See [Install uv and the command](setup.md#1-install-uv-and-the-command).

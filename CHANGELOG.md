@@ -15,5 +15,6 @@ First public version.
 - **One dialogue and one command:** `tg-folder setup` connects everything, `tg-folder start` runs it. `tg-folder autostart` does it at every login on macOS.
 - **`tg-folder chats`** hides single chats of the folder from the agent.
 - **`tg-folder doctor`** checks the installation without the network and prints no private data. It also shows how the last update ended.
+- **A demo** with invented messages in Russian or English, without an account.
 - Logs as text or JSON.
 - Examples for Claude Code, Codex and OMP. Docker images that you build yourself.

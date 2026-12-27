@@ -92,6 +92,7 @@ def _parser(*, with_bot: bool) -> Parser:
 
     demo = commands.add_parser("demo", help="create a synthetic index in an empty directory")
     demo.add_argument("--index", type=Path, required=True, metavar="DIR")
+    demo.add_argument("--language", choices=("ru", "en"), default="ru", help="of the messages")
 
     serve = commands.add_parser("serve", help="run the MCP server on stdio")
     serve.add_argument("name", nargs="?", metavar="NAME", help="an instance made by setup")
@@ -278,7 +279,7 @@ def _doctor(args: argparse.Namespace, runtime: Runtime) -> int:
 def _demo(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.presentors.cli.demo import create_demo
 
-    create_demo(args.index, runtime.clock())
+    create_demo(args.index, runtime.clock(), args.language)
     print("ok: synthetic index created")
     return 0
 
