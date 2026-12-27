@@ -11,7 +11,8 @@ from tg_folder.adapters.launchd import LaunchAgent
 from tg_folder.adapters.storage.private_files import OwnerLock, make_private_dir, write_private
 from tg_folder.config import HOME, Instance, new_instance
 from tg_folder.domains.entities.errors import ToolError
-from tg_folder.presentors.cli import autostart
+from tg_folder.presentors.cli import autostart, start
+from tg_folder.presentors.cli.app import main
 from tg_folder.runtime import AUTOSTART, NEEDS_OPERATOR, SUPERVISED, Runtime, exit_status
 
 
@@ -154,17 +155,45 @@ def test_other_systems_get_an_explanation(
     assert "systemd" in info.value.hint
 
 
-def test_long_log_is_trimmed_in_place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(autostart, "MAX_LOG", 10)
+async def test_long_log_is_emptied_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(start, "MAX_LOG", 10)
     path = tmp_path / "start.log"
-    autostart.trim_log(path)
+    start.trim_log(path)
     with path.open("a") as held:  # by launchd
         held.write("x" * 11)
         held.flush()
-        autostart.trim_log(path)
+        start.trim_log(path)
         held.write("new")
     assert path.read_text() == "new"
     assert path.with_name("start.log.1").read_text() == "x" * 11
+
+
+def test_off_works_without_the_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent: LaunchAgent
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv(HOME, str(tmp_path / "gone"))
+    monkeypatch.setattr(autostart, "agent_of", lambda _instance: agent)
+    assert main(["autostart", "off", "work"]) == 0
+    assert main(["autostart", "on", "work"]) == 1
+
+
+def test_homes_do_not_share_an_agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = set()
+    for home in ("a", "b"):
+        monkeypatch.setenv(HOME, str(tmp_path / home))
+        files.add(autostart.agent_of(new_instance("work")).file.name)
+    monkeypatch.delenv(HOME)
+    files.add(autostart.agent_of(new_instance("work")).file.name)
+    assert len(files) == 3
+
+
+def test_other_launchctl_errors_are_not_an_absent_agent(tmp_path: Path) -> None:
+    agent = LaunchAgent("test.work", directory=tmp_path, launchctl=lambda *_: (125, ""))
+    with pytest.raises(ToolError, match="io_error"):
+        agent.unload()
 
 
 def test_only_final_errors_stop_the_restarts(monkeypatch: pytest.MonkeyPatch) -> None:

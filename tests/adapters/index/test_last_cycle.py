@@ -21,7 +21,22 @@ def test_failures_are_counted_until_a_success(tmp_path: Path) -> None:
     assert cycle is not None and (cycle.code, cycle.failures, cycle.ok_at) == (None, 0, 400)
 
 
-@pytest.mark.parametrize("data", [b"", b"[]", b"{}", b"\xff", b'{"finished_at": "text"}'])
+WHOLE = b'{"finished_at": 1, "code": %s, "failures": 1, "ok_at": %s, "flood_wait_s": 0}'
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"[]",
+        b"{}",
+        b"\xff",
+        b'{"finished_at": 1}',
+        WHOLE % (b"[]", b"1"),
+        WHOLE % (b"null", b'""'),
+        WHOLE % (b'"unknown"', b"1"),
+    ],
+)
 def test_a_damaged_file_only_loses_the_report(tmp_path: Path, data: bytes) -> None:
     tmp_path.chmod(0o700)
     save_last_cycle(tmp_path, 100, None, 0)

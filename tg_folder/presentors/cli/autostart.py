@@ -1,11 +1,10 @@
 """`tg-folder autostart`: launchd keeps `start` of one instance running, macOS only."""
 
+import hashlib
 import os
-import shutil
 import sys
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 from tg_folder.adapters.launchd import STOP_S, AgentState, LaunchAgent
@@ -15,14 +14,16 @@ from tg_folder.domains.entities.errors import ToolError
 from tg_folder.runtime import AUTOSTART, Runtime
 
 LABEL = "io.github.andy-takker.tg-folder"
-MAX_LOG = 10 * 1024**2
 RESTART_S = 60
 SETTLE_S = 3.0  # a wrong setting shows within this time
 TAIL = 5
 
 
 def agent_of(instance: Instance) -> LaunchAgent:
-    return LaunchAgent(f"{LABEL}.{instance.name}")
+    label = f"{LABEL}.{instance.name}"
+    if HOME in os.environ:  # another home may have an instance of the same name
+        label += "." + hashlib.sha256(bytes(instance.path.parent.resolve())).hexdigest()[:8]
+    return LaunchAgent(label)
 
 
 def agent_settings(instance: Instance, command: tuple[str, ...]) -> dict[str, Any]:
@@ -41,13 +42,6 @@ def agent_settings(instance: Instance, command: tuple[str, ...]) -> dict[str, An
         "StandardOutPath": str(instance.log_file.absolute()),
         "StandardErrorPath": str(instance.log_file.absolute()),
     }
-
-
-def trim_log(path: Path) -> None:
-    """Keep one older part. launchd holds the file open, so it is emptied and not replaced."""
-    if path.exists() and path.stat().st_size > MAX_LOG:
-        shutil.copyfile(path, path.with_name(f"{path.name}.1"))
-        os.truncate(path, 0)
 
 
 def run_autostart(

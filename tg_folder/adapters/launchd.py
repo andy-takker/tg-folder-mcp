@@ -14,6 +14,7 @@ from tg_folder.adapters.storage.private_files import write_private
 from tg_folder.domains.entities.errors import ToolError
 
 STOP_S = 30  # `start` gives its parts 20 seconds
+NOT_FOUND = 113
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,10 @@ def _launchctl(*arguments: str) -> tuple[int, str]:
         ["/bin/launchctl", *arguments], capture_output=True, text=True, check=False, timeout=60
     )
     return done.returncode, done.stdout
+
+
+def _refused(status: int) -> ToolError:
+    return ToolError("io_error", f"launchd refused, status {status}. Log in on the Mac itself.")
 
 
 class LaunchAgent:
@@ -47,8 +52,10 @@ class LaunchAgent:
     def state(self) -> AgentState | None:
         """None when launchd does not know the agent."""
         code, text = self._launchctl("print", f"{self._domain}/{self._label}")
-        if code != 0:
+        if code == NOT_FOUND:
             return None
+        if code != 0:
+            raise _refused(code)
         # The agent's own fields have one tab, those of nested sections have more.
         pid = re.search(r"^\tpid = (\d+)$", text, re.MULTILINE)
         status = re.search(r"^\tlast exit code = (\d+)", text, re.MULTILINE)
@@ -62,15 +69,14 @@ class LaunchAgent:
         code, _ = self._launchctl("bootstrap", self._domain, str(self.file))
         if code != 0:
             self.file.unlink(missing_ok=True)
-            raise ToolError(
-                "io_error", f"launchd refused the agent, status {code}. Log in on the Mac itself."
-            )
+            raise _refused(code)
 
     def unload(self) -> bool:
         """Stop the agent and forget it. False when there was none."""
+        loaded = self.state() is not None
         existed = self.file.exists()
         self.file.unlink(missing_ok=True)
-        if self.state() is None:
+        if not loaded:
             return existed
         self._launchctl("bootout", f"{self._domain}/{self._label}")
         for _ in range(STOP_S * 2):  # it returns before the process has ended

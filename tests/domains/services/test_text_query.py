@@ -10,9 +10,8 @@ from tg_folder.domains.services.text_query import Query
 def indexed(query: Query, text: str) -> bool:
     """Whether the FTS expression selects the text, as in the real index."""
     with sqlite3.connect(":memory:") as db:
-        db.execute(
-            "CREATE VIRTUAL TABLE t USING fts5(text, tokenize='unicode61 remove_diacritics 0')"
-        )
+        tokenizer = "unicode61 remove_diacritics 0 tokenchars '_'"  # as in the writer
+        db.execute(f'CREATE VIRTUAL TABLE t USING fts5(text, tokenize="{tokenizer}")')
         db.execute("INSERT INTO t VALUES (?)", (text,))
         return bool(db.execute("SELECT 1 FROM t WHERE t MATCH ?", (query.fts,)).fetchone())
 
@@ -36,6 +35,11 @@ def indexed(query: Query, text: str) -> bool:
         ("query", "queries"),
         ("queries", "query"),
         ("bug", "bugs"),
+        ("make", "making makes"),
+        ("making", "make"),
+        ("учётка", "учёток учеток учетка"),
+        ("учеток", "учётка"),
+        ("İstanbul", "İstanbul"),
         ("монитор", "мониторинг"),  # the beginning of a longer word
     ],
 )
@@ -54,6 +58,7 @@ def test_forms_of_a_word_match(query: str, words: str) -> None:
         ("настроек", "настроение"),
         ("баг", "багаж"),
         ("код", "кодекс"),
+        ("ко\u0301д", "ко\u0301декс"),
         ("API", "apiary"),
         ("API-314", "API-3140 API-315"),
         ("строка", "строить"),

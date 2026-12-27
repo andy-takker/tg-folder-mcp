@@ -57,7 +57,8 @@ class _Word:
     def __init__(self, term: str) -> None:
         self._start = _folded(term)
         self._bases = _bases(self._start)
-        beginnings = _beginnings(self._start) | {term.lower()}
+        beginnings = _beginnings(self._start) | {term, term.lower()}
+        self._long = sum(char.isalpha() for char in term) >= LONG
         self.fts = "(" + " OR ".join(_quoted(text) + "*" for text in sorted(beginnings)) + ")"
         options = "|".join(re.escape(text) for text in sorted(beginnings))
         self._candidates = re.compile(rf"(?<!{_WORD})(?:{options}){_WORD}*", re.IGNORECASE)
@@ -65,9 +66,7 @@ class _Word:
     def search(self, text: str) -> tuple[int, int] | None:
         for match in self._candidates.finditer(text):
             word = _folded(match[0])
-            if self._bases & _bases(word) or (
-                len(self._start) >= LONG and word.startswith(self._start)
-            ):
+            if self._bases & _bases(word) or (self._long and word.startswith(self._start)):
                 return match.span()
         return None
 
@@ -150,17 +149,18 @@ def _bases(word: str) -> frozenset[str]:
 def _beginnings(word: str) -> set[str]:
     """What the forms of a word start with in the index, which keeps ё while people write either."""
     stem = _stem(word)
+    if _LATIN.fullmatch(stem):
+        stem = stem.rstrip("eiy")  # make, making; query, queries
     common = next((n for n, (a, b) in enumerate(zip(word, stem, strict=False)) if a != b), None)
-    start = word[: max(MIN_PREFIX, min(len(word), len(stem)) if common is None else common)]
-    found = {start} | {start[:i] + "ё" + start[i + 1 :] for i, c in enumerate(start) if c == "е"}
-    if _LATIN.fullmatch(stem) and stem.endswith("i"):
-        found.add(stem[:-1] + "y")  # queri: queries, query
+    found = {word[: max(MIN_PREFIX, min(len(word), len(stem)) if common is None else common)]}
     for base in _bases(word):
         if _CYRILLIC.fullmatch(base) and base.endswith("к") and len(base) > MIN_PREFIX:
             body = base[:-1]
             fleeting = {body[:-1] + "ек"} if body.endswith("й") else {body + "ок", body + "ек"}
             found |= {base} | fleeting
-    return found
+    return found | {
+        text[:i] + "ё" + text[i + 1 :] for text in found for i, c in enumerate(text) if c == "е"
+    }
 
 
 def _joins_previous(char: str) -> bool:

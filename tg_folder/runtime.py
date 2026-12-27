@@ -18,10 +18,7 @@ SUPERVISED = "TG_FOLDER_SUPERVISED"
 AUTOSTART = "TG_FOLDER_AUTOSTART"  # set by the launch agent of `autostart`
 NEEDS_OPERATOR = 78  # EX_CONFIG
 # Another attempt ends the same way until a person changes something.
-_FINAL = frozenset(
-    {"auth_required", "invalid_argument", "missing_extra", "refused", "unsafe_path"}
-    | {"unsupported_folder"}
-)
+_FINAL = frozenset({"auth_required", "invalid_argument", "missing_extra", "refused", "unsafe_path"})
 
 
 def exit_status(code: str) -> int:

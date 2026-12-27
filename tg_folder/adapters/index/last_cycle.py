@@ -39,6 +39,8 @@ def load_last_cycle(directory: Path) -> LastCycle | None:
         cycle = LastCycle(**read_private_json(directory / LAST_CYCLE))
     except OSError, UnsafePath, ValueError, TypeError:
         return None
-    numbers = (cycle.finished_at, cycle.failures, cycle.flood_wait_s, cycle.ok_at or 0)
-    known = cycle.code is None or cycle.code in HINTS
+    numbers = [cycle.finished_at, cycle.failures, cycle.flood_wait_s]
+    if cycle.ok_at is not None:
+        numbers.append(cycle.ok_at)
+    known = cycle.code is None or (isinstance(cycle.code, str) and cycle.code in HINTS)
     return cycle if known and all(isinstance(number, int) for number in numbers) else None

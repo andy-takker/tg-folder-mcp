@@ -6,7 +6,9 @@ the other is stopped too, so that a failure is visible instead of leaving half o
 
 import asyncio
 import os
+import shutil
 import signal
+from pathlib import Path
 
 import structlog
 
@@ -16,9 +18,10 @@ from tg_folder.config import Instance
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.presentors import log
 from tg_folder.presentors.cli.access import bot_peer, set_excluded
-from tg_folder.runtime import NEEDS_OPERATOR, SUPERVISED, Runtime, exit_status
+from tg_folder.runtime import AUTOSTART, NEEDS_OPERATOR, SUPERVISED, Runtime, exit_status
 
 STOP_S = 20
+MAX_LOG = 10 * 1024**2
 logger = structlog.get_logger()
 
 
@@ -53,7 +56,24 @@ async def run_start(instance: Instance, runtime: Runtime) -> int:
         if own := bot_peer(instance):
             with owned_profile(instance.private) as profile:
                 set_excluded(instance, profile, profile.excluded | {own})
-        return await _supervise(wanted, runtime, environment)
+        trimming = asyncio.create_task(_keep_log_short(instance.log_file))
+        try:
+            return await _supervise(wanted, runtime, environment)
+        finally:
+            trimming.cancel()
+
+
+def trim_log(path: Path) -> None:
+    """Keep one older part. launchd holds the file open, so it is emptied, not replaced."""
+    if path.exists() and path.stat().st_size > MAX_LOG:
+        shutil.copyfile(path, path.with_name(f"{path.name}.1"))
+        os.truncate(path, 0)
+
+
+async def _keep_log_short(path: Path) -> None:
+    while AUTOSTART in os.environ:
+        await asyncio.to_thread(trim_log, path)
+        await asyncio.sleep(3600)
 
 
 async def _supervise(

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Never
 from tg_folder.adapters.storage.private_files import UnsafePath, private_umask
 from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
 from tg_folder.domains.entities.index import MAX_HISTORY_DAYS
-from tg_folder.runtime import AUTOSTART, Runtime, exit_status, stop_with_supervisor
+from tg_folder.runtime import Runtime, exit_status, stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.domains.entities.download import Limits
@@ -220,18 +220,17 @@ def _start(args: argparse.Namespace, runtime: Runtime) -> int:
     from tg_folder.presentors.cli.start import run_start
 
     instance = find_instance(args.name)
-    if AUTOSTART in os.environ:
-        from tg_folder.presentors.cli.autostart import trim_log
-
-        trim_log(instance.log_file)
     return asyncio.run(run_start(instance, runtime))
 
 
 def _autostart(args: argparse.Namespace, runtime: Runtime) -> int:
-    from tg_folder.config import find_instance
+    from tg_folder.config import find_instance, new_instance
     from tg_folder.presentors.cli.autostart import run_autostart
 
-    return run_autostart(args.action, find_instance(args.name), runtime)
+    # An agent outlives a directory that was removed by hand, and must still go away.
+    removable = args.action == "off" and args.name is not None
+    instance = new_instance(args.name) if removable else find_instance(args.name)
+    return run_autostart(args.action, instance, runtime)
 
 
 def _folder(args: argparse.Namespace, runtime: Runtime) -> int:
