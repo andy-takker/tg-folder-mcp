@@ -193,9 +193,7 @@ def test_missing_extra_is_one_line(profile: Profile, capsys: pytest.CaptureFixtu
     missing = ModuleNotFoundError("No module named 'telethon'", name="telethon.sessions")
     assert serve_with(profile, missing) == 1
     out, err = capsys.readouterr()
-    assert (
-        out == "" and err == "error: missing_extra: Install the extra: uv sync --extra telegram\n"
-    )
+    assert out == "" and err.startswith("error: missing_extra: The extra `telegram` is missing.")
 
 
 @pytest.mark.parametrize(

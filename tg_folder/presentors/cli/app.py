@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Never
 from tg_folder.adapters.storage.private_files import UnsafePath, private_umask
 from tg_folder.domains.entities.errors import SourceError, ToolError, tool_error
 from tg_folder.domains.entities.index import MAX_HISTORY_DAYS
-from tg_folder.runtime import Runtime, exit_status, stop_with_supervisor
+from tg_folder.runtime import INSTALL, Runtime, exit_status, stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.domains.entities.download import Limits
@@ -414,7 +414,7 @@ def main(argv: list[str] | None = None, runtime: Runtime | None = None) -> int:
         extra = EXTRAS.get((exc.name or "").split(".")[0])
         if extra is None:
             return _fail("internal", "The installation is incomplete.")
-        return _fail("missing_extra", f"Install the extra: uv sync --extra {extra}")
+        return _fail("missing_extra", f"The extra `{extra}` is missing. {INSTALL}")
     except OSError as exc:
         return _fail("io_error", os.strerror(exc.errno) if exc.errno else "File operation failed.")
     except Exception as exc:

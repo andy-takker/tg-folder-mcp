@@ -27,7 +27,7 @@ from tg_folder.adapters.storage.private_files import (
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.presentors import log
 from tg_folder.presentors.cli.terminal import Console
-from tg_folder.runtime import exit_status, stop_with_supervisor
+from tg_folder.runtime import INSTALL, exit_status, stop_with_supervisor
 
 if TYPE_CHECKING:
     from tg_folder.adapters.bot_api import BotApi
@@ -101,8 +101,7 @@ def run(args: argparse.Namespace, environment: Environment | None = None) -> int
     except ModuleNotFoundError as exc:
         if exc.name != "httpx2":
             raise
-        hint = "Install the `bot` extra, for example `uv sync --extra bot`."
-        return _fail("missing_extra", hint)
+        return _fail("missing_extra", f"The extra `bot` is missing. {INSTALL}")
     except sqlite3.Error, OSError:
         return _fail("io_error", "The state directory or the socket cannot be used.")
     except Exception as exc:  # a traceback could quote private data

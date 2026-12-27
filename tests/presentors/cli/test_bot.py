@@ -375,4 +375,4 @@ def test_missing_http_client_gives_a_hint(
     (home / "bot").mkdir(mode=0o700)
     state = str(home / "bot")
     assert command.run(arguments("run", "--state", state, "--socket", str(home / "s"))) == 1
-    assert "`bot` extra" in capsys.readouterr().err
+    assert "extra `bot` is missing" in capsys.readouterr().err

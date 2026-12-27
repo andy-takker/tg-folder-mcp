@@ -127,7 +127,7 @@ READ_TOOLS = [
     _tool(
         "tg_search",
         "Find messages containing every word of a plain-text query, by default in the last 14"
-        " days; set since to look further back. Words match in all their Russian and"
+        " days; set since to look further back. Words match in their Russian and"
         " English forms, keys such as API-314 or !42 only exactly. No operators, no search by"
         " meaning. Exact phrases come first, but with until the order is strictly newest first."
         + _PAGING,

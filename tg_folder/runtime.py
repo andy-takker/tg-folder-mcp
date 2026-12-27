@@ -15,6 +15,10 @@ from tg_folder.domains.entities.profile import Profile
 from tg_folder.domains.interfaces.source import ISource
 
 SUPERVISED = "TG_FOLDER_SUPERVISED"
+INSTALL = (
+    "Install the command again with its extras: uv tool install --python 3.14"
+    ' "tg-folder-mcp[telegram,bot] @ git+https://github.com/andy-takker/tg-folder-mcp"'
+)
 AUTOSTART = "TG_FOLDER_AUTOSTART"  # set by the launch agent of `autostart`
 NEEDS_OPERATOR = 78  # EX_CONFIG
 # Another attempt ends the same way until a person changes something.
