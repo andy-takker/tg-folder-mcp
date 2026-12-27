@@ -51,20 +51,25 @@ class Report:
 
 
 class _Pace:
-    """Spread requests evenly: nobody waits for them, and bursts cause FloodWait."""
+    """When the next request of one kind may start. Nobody waits for them, and bursts cause
+    FloodWait, so they are spread evenly."""
 
     def __init__(self, interval: float) -> None:
-        self._interval = interval
-        self._next = 0.0
+        self.interval = interval
+        self.next = 0.0
 
     def due(self) -> bool:
-        return self._next <= time.monotonic()
+        return self.next <= time.monotonic()
 
-    async def turn(self) -> None:
-        now = time.monotonic()
-        if self._next > now:
-            await asyncio.sleep(self._next - now)
-        self._next = max(now, self._next) + self._interval
+
+async def _turn(*paces: _Pace) -> None:
+    """Wait for a start that suits all of them, and count it for each."""
+    now = time.monotonic()
+    start = max(now, *(pace.next for pace in paces))
+    if start > now:
+        await asyncio.sleep(start - now)
+    for pace in paces:
+        pace.next = start + pace.interval
 
 
 async def erase(writer: IIndexWriter) -> None:
@@ -179,11 +184,13 @@ class Cycle:
                 self.report.waited += exc.seconds
                 await self._sleep(exc.seconds)
 
-    async def _ask[T](self, peer: Peer, request: Callable[[], Awaitable[T]]) -> T | None:
+    async def _ask[T](
+        self, peer: Peer, request: Callable[[], Awaitable[T]], *paces: _Pace
+    ) -> T | None:
         """The answer, or None when this chat is skipped for the rest of the cycle."""
 
         async def paced() -> T:
-            await self._requests.turn()
+            await _turn(self._requests, *paces)
             return await request()
 
         try:
@@ -241,9 +248,8 @@ class Cycle:
 
     async def _check(self, chat: ChatInfo, ids: list[int]) -> int:
         """Ask for exact messages. Returns how many IDs stayed unknown."""
-        await self._checks.turn()
         asked_at = self._now()
-        answer = await self._ask(chat.peer, lambda: self._source.get(chat.peer, ids))
+        answer = await self._ask(chat.peer, lambda: self._source.get(chat.peer, ids), self._checks)
         if answer is None:
             return 0
         wanted = {key: raw for key, raw in answer.items() if key in ids}

@@ -1002,8 +1002,9 @@ async def test_message_requests_are_spread_evenly(bench: Bench) -> None:
     assert times[-1] - times[0] >= 0.03 * len(gaps) * 0.95
 
 
+@pytest.mark.parametrize("flooded", [False, True])
 async def test_checks_by_id_are_rare_and_run_between_other_requests(
-    bench: Bench, monkeypatch: pytest.MonkeyPatch
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, flooded: bool
 ) -> None:
     """Every fourth one in half a minute cost 25 seconds of FloodWait, in every cycle."""
     monkeypatch.setattr("tg_folder.adapters.index.writer.BATCH", 1)
@@ -1020,10 +1021,16 @@ async def test_checks_by_id_are_rare_and_run_between_other_requests(
     def note(name: str) -> None:
         if name in times:
             times[name].append(time.monotonic())
+        if flooded and name == "get" and len(times["get"]) == 2:
+            bench.world.flood = 1
+
+    async def sleep(seconds: float) -> None:
+        bench.monotonic += seconds
+        await asyncio.sleep(0.02 * 6 * 1.5)  # the slot after the refused request passes meanwhile
 
     bench.world.hook = note
     with writer_for(bench) as writer:
-        await Cycle(bench.source, bench.profile, writer, bench.now, 0.02).run()
+        await Cycle(bench.source, bench.profile, writer, bench.now, 0.02, sleep).run()
     gaps = [later - earlier for earlier, later in itertools.pairwise(times["get"])]
     assert len(gaps) >= 3 and min(gaps) > 0.02 * 6 * 0.8
     assert sum(moment < times["history"][-1] for moment in times["get"]) >= 3
