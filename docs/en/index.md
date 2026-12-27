@@ -65,7 +65,7 @@ One command, `tg-folder start`, runs the collector and the bot. [How it works](h
 |---|---|
 | macOS on Apple Silicon | Automated tests; with a real account: sign-in, first load, a question through the bot |
 | Linux in Docker containers, arm64 | Automated tests with a synthetic Telegram |
-| Linux outside containers, amd64 | **Not verified** |
+| Linux outside containers, amd64 | Automated tests with a synthetic Telegram; **not verified with a real account** |
 | OMP 19.8.14, Claude Code 2.1.358, Codex 0.180.0 | Automated tests with a local stub instead of a model |
 | Other MCP clients | **Not verified** |
 

@@ -4,7 +4,7 @@ At the end of this page the server reads one folder of your Telegram account. Re
 
 You need:
 
-- macOS or Linux (Linux outside containers has not been verified);
+- macOS or Linux (on Linux not verified with a real account);
 - [Git](https://git-scm.com/downloads): the installation takes the code from GitHub with it. `git --version` must work;
 - a Telegram account and the phone number it uses;
 - an ordinary terminal. **Do not run these steps through an agent**: you will type secrets.

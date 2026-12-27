@@ -111,7 +111,7 @@ The four reading tools at the top say how fresh and how complete their answer is
 | [Docker](docs/en/docker.md) | Optional |
 | [Development](docs/en/development.md) and [CONTRIBUTING.md](CONTRIBUTING.md) | Working on the code |
 
-**Not verified:** Linux outside containers, amd64, and MCP clients other than the three named above.
+**Not verified:** a real account on Linux (automated tests with a synthetic Telegram pass there), and MCP clients other than the three named above.
 
 ## License
 

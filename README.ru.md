@@ -111,7 +111,7 @@ uv run --no-sync python examples/ask.py "$BIN" "$DEMO" API-314
 | [Docker](docs/ru/docker.md) | Необязателен |
 | [Разработка](docs/ru/development.md) и [CONTRIBUTING.md](CONTRIBUTING.md) | Работа над кодом |
 
-**Не проверено:** Linux без контейнеров, amd64 и MCP-клиенты, кроме трёх названных выше.
+**Не проверено:** настоящий аккаунт на Linux (автотесты с имитацией Telegram там проходят) и MCP-клиенты, кроме трёх названных выше.
 
 ## Лицензия
 

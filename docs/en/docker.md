@@ -4,7 +4,7 @@ You do not need Docker. It is an option if you want to keep the Telegram session
 
 In containers you use the [single parts](commands.md#single-parts) instead of `setup` and `start`, and you give every path yourself.
 
-> The images are tested on arm64 with a synthetic Telegram. amd64 has not been verified.
+> The images are tested on arm64 and amd64 with a synthetic Telegram, not with a real account.
 
 ## Build the images
 
