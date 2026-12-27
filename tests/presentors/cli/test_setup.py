@@ -12,13 +12,13 @@ from tests.presentors.cli.test_init import LOGIN, PASSWORD, Client, Script
 from tests.support.bot_api import BotApiStub, pair
 from tests.support.world import FakeSource, load_world
 from tg_folder.adapters.index.maintenance import read_profile_id
+from tg_folder.adapters.index.writer import IndexWriter
 from tg_folder.adapters.storage.profile import load_profile, load_secret, lock_profile, save_profile
 from tg_folder.config import HOME, Instance, new_instance
 from tg_folder.domains.entities.errors import ToolError
 from tg_folder.domains.entities.profile import Profile, Secret
 from tg_folder.domains.entities.telegram import Folder, Peer
 from tg_folder.presentors.cli import init
-from tg_folder.presentors.cli.demo import create_demo
 from tg_folder.presentors.cli.init import run_folder
 from tg_folder.presentors.cli.setup import run_setup
 
@@ -40,7 +40,15 @@ def connected(instance: Instance, folder: int = 7, account: int = 9001) -> Profi
 
 
 def index(instance: Instance) -> None:
-    create_demo(instance.index, 1_768_478_400)
+    owner = load_profile(instance.private)
+    with IndexWriter(
+        instance.index,
+        profile_id=owner.profile_id,
+        folder_id=owner.folder_id,
+        retention_days=14,
+        clock=lambda: 1_768_478_400,
+    ):
+        pass
     assert read_profile_id(instance.index)
 
 

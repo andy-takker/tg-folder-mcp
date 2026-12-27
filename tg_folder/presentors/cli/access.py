@@ -2,8 +2,8 @@
 
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Collection
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable, Collection, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,9 +28,40 @@ PROBLEMS = {
 }
 
 
+@contextmanager
+def _open_index(directory: Path, profile: Profile) -> Iterator[IndexWriter | None]:
+    """The existing index, to take chats away from readers. The caller owns the profile."""
+    if not (directory / DATABASE).exists():
+        yield None
+        return
+    with IndexWriter(
+        directory,
+        profile_id=profile.profile_id,
+        folder_id=profile.folder_id,
+        retention_days=1,  # not applied: only a cycle changes what the index has saved
+        clock=time.time,
+    ) as writer:
+        yield writer
+
+
+def _erase(writer: IndexWriter) -> None:
+    if not writer.leftovers.is_set():
+        return
+    while writer.erase_step():
+        pass
+    writer.compact()
+
+
+def _close_index(directory: Path, profile: Profile, reason: str) -> None:
+    with _open_index(directory, profile) as writer:
+        if writer:
+            writer.close_index(reason)
+            _erase(writer)
+
+
 @asynccontextmanager
 async def saved_session(
-    directory: Path, open_source: Callable[[Profile], ISource]
+    directory: Path, index: Path, open_source: Callable[[Profile], ISource]
 ) -> AsyncIterator[tuple[Profile, ISource]]:
     """Own the profile and its session, confirmed to belong to the same account."""
     with owned_profile(directory) as profile:
@@ -40,7 +71,10 @@ async def saved_session(
                 raise AuthLost
             yield profile, source
         except SourceError as exc:
-            raise tool_error(exc) from None
+            error = tool_error(exc)
+            if isinstance(exc, AuthLost):
+                _close_index(index, profile, error.code)
+            raise error from None
         finally:
             await source.close()
 
@@ -57,22 +91,29 @@ def set_excluded(instance: Instance, profile: Profile, excluded: Collection[Peer
     A running `serve` reads the index without waiting for the next cycle. So the chats disappear
     there first, all at once: a failure must not leave a saved exclusion that is not in effect.
     """
-    fresh = replace(profile, excluded=frozenset(excluded))
-    if not excluded or not (instance.index / DATABASE).exists():
-        save_config(fresh)
-        return
-    with IndexWriter(
-        instance.index,
-        profile_id=profile.profile_id,
-        folder_id=profile.folder_id,
-        retention_days=instance.settings().sync.history_days,
-        clock=time.time,
-    ) as writer:
-        writer.deny(excluded)
-        save_config(fresh)
-        while writer.erase_step():
-            pass
-        writer.compact()
+    with _open_index(instance.index, profile) as writer:
+        if writer:
+            writer.deny(excluded)
+        save_config(replace(profile, excluded=frozenset(excluded)))
+        if writer:
+            _erase(writer)
+
+
+async def _verified_peers(
+    source: ISource, instance: Instance, profile: Profile
+) -> tuple[Peer, ...]:
+    """Chats of the folder, hidden ones included. A lost folder closes the index."""
+    folder = await source.folder(profile.folder_id)
+    try:
+        return compute_scope(
+            folder,
+            folder_id=profile.folder_id,
+            self_id=profile.account_id,
+            profile_id=profile.profile_id,
+        ).peers
+    except ToolError as exc:
+        _close_index(instance.index, profile, exc.code)
+        raise
 
 
 async def run_chats(
@@ -85,19 +126,20 @@ async def run_chats(
     console = console or Console()
     if not console.interactive():
         raise ToolError("auth_required", "chats works only in an interactive terminal.")
-    async with saved_session(instance.private, open_source) as (profile, source):
-        scope = compute_scope(
-            await source.folder(profile.folder_id),
-            folder_id=profile.folder_id,
-            self_id=profile.account_id,
-            profile_id=profile.profile_id,
-        )
+    async with saved_session(instance.private, instance.index, open_source) as (profile, source):
+        scope = await _verified_peers(source, instance, profile)
         own = bot_peer(instance)
-        peers = [peer for peer in scope.peers if peer != own]
+        peers = [peer for peer in scope if peer != own]
+        statuses = await source.statuses(peers) if peers else {}
+        # A running `serve` must not keep a loss of access that is known here until the next cycle.
+        with _open_index(instance.index, profile) as writer:
+            if writer:
+                writer.restrict(set(scope) - profile.excluded)
+                writer.deny([peer for peer in peers if statuses[peer].problem])
+                _erase(writer)
         if not peers:
             console.show("The folder has no chats to choose from.")
             return 0
-        statuses = await source.statuses(peers)
         names = {peer: clean_label(statuses[peer].title) or str(peer) for peer in peers}
         console.show("Chats of the folder:")
         for number, peer in enumerate(peers, 1):

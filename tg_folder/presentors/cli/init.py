@@ -192,7 +192,7 @@ async def run_folder(
     console = console or Console()
     if not console.interactive():
         raise ToolError("auth_required", "folder works only in an interactive terminal.")
-    async with saved_session(directory, open_source) as (profile, source):
+    async with saved_session(directory, index, open_source) as (profile, source):
         chosen = await _choose_folder(source, profile.account_id, profile, console)
         if chosen is None:
             console.show("Cancelled. Nothing was changed.")
