@@ -61,7 +61,7 @@ tg-folder start work
 | What | How |
 |---|---|
 | Another Telegram folder | Stop `start`, run `tg-folder folder work`. No new sign-in. The index of the old folder is deleted |
-| Hide a chat of the folder from the agent, or show it again | Stop `start`, run `tg-folder chats work`. Hidden messages leave the index at once |
+| Hide a chat of the folder from the agent, or show it again | Stop `start`, run `tg-folder chats work`. Hidden messages leave the index at once. The list also says why a chat is skipped, for example because its content is protected |
 | Update interval, history, file limits, bot label, switching files or the bot off | `tg-folder settings work` prints the values and the path of `settings.toml`. Edit the file |
 | Another account or a lost session | `tg-folder setup work --sign-in-again` |
 | Another bot or owner | `tg-folder setup work --pair-again` |

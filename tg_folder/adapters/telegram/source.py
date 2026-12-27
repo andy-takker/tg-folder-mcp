@@ -28,6 +28,7 @@ from tg_folder.domains.entities.errors import (
 from tg_folder.domains.entities.profile import Profile
 from tg_folder.domains.entities.telegram import (
     ChatInfo,
+    ChatStatus,
     Folder,
     Peer,
     RawMedia,
@@ -275,16 +276,42 @@ class TelethonSource:
     # Chats
 
     async def chats(self, peers: Sequence[Peer]) -> dict[Peer, ChatInfo]:
-        found: dict[Peer, ChatInfo] = {}
-        for kind in ("channel", "chat", "user"):
-            known = {p: self._inputs[p] for p in peers if p.kind == kind and p in self._inputs}
-            batch = list(known.items())
-            for start in range(0, len(batch), BATCH):
-                for entity in await self._entities(batch[start : start + BATCH]):
-                    info = self._info(entity)
-                    if info is not None and info.peer in known:
-                        found[info.peer] = info
+        known = self._inputs.keys() & set(peers)
+        infos = [self._info(entity) for entity in await self._lookup(peers)]
+        return {info.peer: info for info in infos if info is not None and info.peer in known}
+
+    async def statuses(self, peers: Sequence[Peer]) -> dict[Peer, ChatStatus]:
+        found = dict.fromkeys(peers, ChatStatus(problem="no_access"))
+        for entity in await self._lookup(peers):
+            match entity:
+                case types.ChannelForbidden():
+                    key: Peer | None = Peer("channel", entity.id)
+                case types.ChatForbidden():
+                    key = Peer("chat", entity.id)
+                case _:
+                    key = _entity_key(entity)
+            if key in found:
+                found[key] = self._status(entity)
         return found
+
+    def _status(self, entity: Any) -> ChatStatus:
+        title = _name(entity)
+        if isinstance(entity, types.ChannelForbidden | types.ChatForbidden):
+            return ChatStatus(title, "no_access")
+        if info := self._info(entity):
+            return ChatStatus(title, "protected" if info.noforwards else None)
+        if getattr(entity, "min", False):
+            return ChatStatus(title, "incomplete")
+        return ChatStatus(title, "closed" if getattr(entity, "deactivated", False) else "left")
+
+    async def _lookup(self, peers: Sequence[Peer]) -> list[Any]:
+        """Entities of the given peers of the folder. Telegram may leave some out."""
+        entities = []
+        for kind in ("channel", "chat", "user"):
+            batch = [(p, self._inputs[p]) for p in peers if p.kind == kind and p in self._inputs]
+            for start in range(0, len(batch), BATCH):
+                entities += await self._entities(batch[start : start + BATCH])
+        return entities
 
     async def _entities(self, batch: Sequence[tuple[Peer, Any]]) -> list[Any]:
         inputs = [item for _, item in batch]

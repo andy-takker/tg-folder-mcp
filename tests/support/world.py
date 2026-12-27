@@ -20,6 +20,7 @@ from tg_folder.domains.entities.errors import (
 )
 from tg_folder.domains.entities.telegram import (
     ChatInfo,
+    ChatStatus,
     Folder,
     Peer,
     RawMedia,
@@ -280,6 +281,15 @@ class FakeSource:
                 if p in self.world.chats and p not in self.world.gone
             },
         )
+
+    async def statuses(self, peers: Sequence[Peer]) -> dict[Peer, ChatStatus]:
+        def status(peer: Peer) -> ChatStatus:
+            chat = self.world.chats[peer]
+            if peer in self.world.gone:
+                return ChatStatus(chat.title, "left")
+            return ChatStatus(chat.title, "protected" if chat.noforwards else None)
+
+        return await self._rpc("statuses", len(peers), lambda: {p: status(p) for p in peers})
 
     async def history(
         self, peer: Peer, *, limit: int, before_id: int = 0, until: int | None = None

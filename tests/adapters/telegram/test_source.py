@@ -397,6 +397,19 @@ async def test_unreadable_chats_are_absent() -> None:
     assert first.forum and first.noforwards and first.username == "open"
     assert found[Peer("channel", 5)].username == "on"
 
+    statuses = await source.statuses([Peer("channel", i) for i in range(1, 7)] + [CHAT])
+    assert {peer.id: status.problem for peer, status in statuses.items()} == {
+        1: "protected",
+        2: "left",
+        3: "no_access",
+        4: "incomplete",
+        5: None,
+        6: "no_access",  # not in the answer
+        CHAT.id: "closed",
+    }
+    assert statuses[Peer("channel", 3)].title == "Hidden"
+    assert statuses[Peer("channel", 2)].title and statuses[Peer("channel", 6)].title is None
+
 
 async def test_one_bad_peer_does_not_hide_the_others() -> None:
     ids = range(1, 26)

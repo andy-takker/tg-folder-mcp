@@ -19,6 +19,13 @@ from tg_folder.domains.services.policy import clean_label, compute_scope
 from tg_folder.presentors.cli.terminal import Console
 
 ATTEMPTS = 3
+PROBLEMS = {
+    "protected": "its content is protected from copying",
+    "left": "you are not a member",
+    "closed": "the chat is closed",
+    "incomplete": "Telegram sent incomplete data",
+    "no_access": "Telegram gives no access",
+}
 
 
 @asynccontextmanager
@@ -90,15 +97,17 @@ async def run_chats(
         if not peers:
             console.show("The folder has no chats to choose from.")
             return 0
-        infos = await source.chats(peers)
-        names = {
-            peer: (clean_label(infos[peer].title) if peer in infos else None) or str(peer)
-            for peer in peers
-        }
+        statuses = await source.statuses(peers)
+        names = {peer: clean_label(statuses[peer].title) or str(peer) for peer in peers}
         console.show("Chats of the folder:")
         for number, peer in enumerate(peers, 1):
-            mark = "hidden " if peer in profile.excluded else "visible"
-            console.show(f"{number:>4}  {mark}  {names[peer]}")
+            problem = statuses[peer].problem
+            hidden = peer in profile.excluded
+            mark = "hidden " if hidden else "skipped" if problem else "visible"
+            reason = f" ({PROBLEMS[problem]})" if problem else ""
+            console.show(f"{number:>4}  {mark}  {names[peer]}{reason}")
+        if any(status.problem for status in statuses.values()):
+            console.show("The agent never gets a chat with a reason in brackets.")
         chosen = _choose(console, peers)
         hide, show = chosen - profile.excluded, chosen & profile.excluded
         if not chosen:

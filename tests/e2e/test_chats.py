@@ -23,6 +23,7 @@ DEV, RELEASES = Peer("channel", 101), Peer("channel", 102)
 class Chats:
     def __init__(self, stack: Stack, instance: Instance) -> None:
         self.stack, self.instance = stack, instance
+        self.gone: set[Peer] = set()
 
     @property
     def hidden(self) -> frozenset[Peer]:
@@ -31,6 +32,7 @@ class Chats:
     async def run(self, *answers: str, tty: bool = True) -> tuple[int, str]:
         script = Script([], list(answers), tty)
         world = load_world(self.stack.data)
+        world.gone |= self.gone
         status = await run_chats(
             self.instance, open_source=lambda _: FakeSource(world), console=script
         )
@@ -111,6 +113,20 @@ async def test_a_saved_exclusion_is_always_in_effect(
             with pytest.raises(OSError):
                 await chats.run("1 2 3", "yes")
         assert len(chats.hidden) == 3 and await chats.found(client) == set()
+
+
+async def test_the_list_says_why_a_chat_is_not_read(chats: Chats) -> None:
+    before = (await chats.run(""))[1]
+    assert "skipped" not in before and "in brackets" not in before
+    chats.stack.data["chats"][str(DEV)]["noforwards"] = True
+    chats.gone.add(RELEASES)
+    name = chats.stack.data["chats"][str(RELEASES)]["name"]
+    text = (await chats.run(""))[1]
+    assert "skipped  Разработка (its content is protected from copying)" in text
+    assert f"skipped  {name} (you are not a member)" in text
+    assert "visible" in text and "in brackets" in text
+    text = (await chats.run("1", "yes"))[1] + (await chats.run(""))[1]
+    assert "hidden   Разработка (its content is protected from copying)" in text
 
 
 async def test_the_own_bot_is_not_offered(chats: Chats) -> None:

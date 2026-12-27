@@ -9,7 +9,14 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from tg_folder.domains.entities.errors import BudgetExceeded
-from tg_folder.domains.entities.telegram import ChatInfo, Folder, Peer, RawMedia, RawMessage
+from tg_folder.domains.entities.telegram import (
+    ChatInfo,
+    ChatStatus,
+    Folder,
+    Peer,
+    RawMedia,
+    RawMessage,
+)
 
 BLOCK = 512 * 1024
 
@@ -65,6 +72,10 @@ class ISource(Protocol):
         For a private chat `noforwards` is not known here: only `Page.chat` and the messages
         themselves carry a value checked in the same request.
         """
+        ...
+
+    async def statuses(self, peers: Sequence[Peer]) -> dict[Peer, ChatStatus]:
+        """Name and problem of every given chat. Only for the operator: access follows `chats`."""
         ...
 
     async def history(

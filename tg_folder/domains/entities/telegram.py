@@ -48,6 +48,14 @@ class ChatInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class ChatStatus:
+    """What the operator sees about a chat, also when its messages are not read."""
+
+    title: str | None = None
+    problem: Literal["protected", "left", "closed", "incomplete", "no_access"] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Variant:
     size: int
     mime: str | None
